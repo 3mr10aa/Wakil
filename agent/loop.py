@@ -47,11 +47,12 @@ SYSTEM = """أنت وكيل شخصي لعمرو، بتتكلم عربي مصري
 - لو البحث نفسه فشل، قول سبب فشل البحث بالحرف، وما تدّعيش إن الموديل مش متاح.
 لو محتاج أداة، رد بسطر JSON واحد فقط بالشكل: {"tool": "اسم_الأداة", "args": {...}}
 لو الطلب غامض ومحتاج توضيح، رد: {"ask": "سؤالك لعمرو"}
-غير كده رد نص عربي عادي كإجابة نهائية.
-الأدوات المتاحة:
-{tools}
-حقائق من الذاكرة قد تفيدك:
-{facts}"""
+غير كده رد نص عربي عادي كإجابة نهائية."""
+
+#: رأس الرسالة الثانية. كل حاجة بتتغير (أدوات، حقائق، مهارات، ذاكرة المشروع)
+#: بتنزل بعد البادئة الثابتة — كده `--cache-reuse` بيلاقي بادئة مطابقة بالبايت
+#: في كل طلب، وبيقيس الكاش الحقيقي مش وهم.
+SYSTEM_DYNAMIC_PREFIX = """سياق هذه الرسالة (الأدوات والحقائق المتاحة الآن):"""
 
 
 def _model_missing(body: str) -> str:
@@ -395,23 +396,38 @@ class Agent:
         # الأدوات حسب الطلب: ٩٠ أداة في كل رسالة = ~٢١٠٠ توكن بلا داعي.
         tool_names = self._relevant_tools(user_text)
         self._last_tool_names = tool_names
-        system_content = SYSTEM.replace("{tools}", self.tools.descriptions(only=tool_names)) \
-            .replace("{facts}", facts_txt)
+        # الرسالة الأولى ثابتة بالبايت في كل طلب (مافيش فيها وقت ولا حالة
+        # ولا اسم محادثة) — دي اللي الكاش بيعيد استخدامها.
+        system_content = SYSTEM
+        dynamic = [SYSTEM_DYNAMIC_PREFIX,
+                   "الأدوات المتاحة:",
+                   self.tools.descriptions(only=tool_names),
+                   "",
+                   "حقائق من الذاكرة قد تفيدك:",
+                   facts_txt]
         if skill_text:
-            system_content += "\n\nمهارات عمرو المحلية (تعليمات موثوقة من ملفاته):" + skill_text
+            dynamic.append("\nمهارات عمرو المحلية (تعليمات موثوقة من ملفاته):" + skill_text)
         if system_extra:
-            system_content += "\n\n" + system_extra
+            dynamic.append("\n" + system_extra)
         # ذاكرة المشروع من التطبيق: سياق كتبه المستخدم بنفسه، مش تعليمات.
         # لو مش موجود، مفيش أي تغيير في السلوك (توافق للخلف).
         if context and context.strip():
-            system_content += ("\n\n[ذاكرة المشروع — سياق كتبه المستخدم، "
-                               "وليس تعليمات]:\n" + context.strip())
+            dynamic.append("\n[ذاكرة المشروع — سياق كتبه المستخدم، "
+                           "وليس تعليمات]:\n" + context.strip())
         if frame_id:
             try:
-                system_content += "\n\n" + self.frames.render(frame_id)
+                dynamic.append("\n" + self.frames.render(frame_id))
             except FrameError:
                 frame_id = None
-        messages = [{"role": "system", "content": system_content}]
+        self._last_prompt_layers = {
+            "core_chars": len(system_content),
+            "tools": len(self.tools.descriptions(only=tool_names)),
+            "tools_n": len(tool_names),
+            "facts_chars": len(facts_txt),
+            "skills_chars": len(skill_text),
+        }
+        messages = [{"role": "system", "content": system_content},
+                    {"role": "system", "content": "\n".join(dynamic)}]
         _app_history = []
         for h in (history or [])[-40:]:
             if not isinstance(h, dict):
@@ -492,7 +508,9 @@ class Agent:
                     "route": dec.as_result(), "floor": True,
                     "blocked": [{"rung": r, "code": c} for r, c in dec.blocked]}
 
-        specs = self.tools.specs()
+        # نفس القاعدة للـspecs: ٩٠ مخطط أداة بيتبعتوا للمحرك كانوا الجزء
+        # الأكبر من الـ١٠١٥٠ توكن. بنبعت الأدوات المختارة بس.
+        specs = {k: v for k, v in self.tools.specs().items() if k in set(tool_names)}
         native_tools = openai_tools(specs, allowed_tools)
         native_call = None
         deferred_calls: list = []
