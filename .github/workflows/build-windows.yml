@@ -26,8 +26,11 @@ jobs:
           persist-credentials: false
 
       - name: Build Wakil.exe
-        shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\build\ci-build.ps1
+        # pwsh (PowerShell 7) reads UTF-8 without BOM correctly; Windows
+        # PowerShell 5.1 reads ci-build.ps1 as ANSI and fails to parse the
+        # Arabic strings. No source change needed.
+        shell: pwsh
+        run: pwsh -NoProfile -File ./build/ci-build.ps1
 
       - name: Size and SHA-256
         if: always()
