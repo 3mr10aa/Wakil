@@ -350,7 +350,7 @@ html[data-theme="dark"] .send{color:#15171c}
 .notice .prog{display:block;height:2px;margin-top:8px;border-radius:2px;background:rgba(255,255,255,.10);overflow:hidden}
 .notice .prog i{display:block;height:100%;width:38%;border-radius:2px;background:rgba(232,226,211,.55);animation:prog 1.4s ease-in-out infinite}
 @keyframes prog{0%{transform:translateX(-40%)}100%{transform:translateX(260%)}}
-.notice{margin:14px auto 0;max-width:560px;padding:12px 16px;border-radius:14px;background:rgba(216,178,106,.10);border:1px solid rgba(216,178,106,.35);color:#e6d3ad;font-size:14px;line-height:1.7;text-align:start}
+
 /* settings */
 .set-row{display:flex;align-items:flex-start;flex-wrap:wrap;gap:6px 14px;padding:17px 2px;border-bottom:1px solid var(--stroke-soft)}
 .set-row:last-child{border-bottom:0}
@@ -528,7 +528,20 @@ nav .badge{position:absolute;top:1px;inset-inline-end:1px;margin:0;min-width:16p
 .set-row{padding:13px 0}
 .set-row .tx b{font-size:14.5px;font-weight:550}
 .set-row .tx span{font-size:12.5px;opacity:.8;line-height:1.7}
-.notice{border:0;background:rgba(216,178,106,.08);border-radius:12px}
+/* شريط تنبيه واحد: خلفية رمادية شبه شفافة، سطر واحد، بلا إطار.
+   التنبيهين المتتاليين بيلتحموا في شريط واحد بسطر فاصل شعري. */
+.notice{margin:0 auto;max-width:760px;padding:10px 14px;border-radius:0;
+  background:rgba(255,255,255,.045);border:0;color:var(--muted);font-size:13px;
+  line-height:1.6;text-align:start}
+.notice b{color:var(--text);font-weight:600}
+#health-box{margin:6px 44px 0}
+#health-box .notice:first-child{border-start-start-radius:12px;border-start-end-radius:12px}
+#health-box .notice:last-child{border-end-start-radius:12px;border-end-end-radius:12px}
+#health-box .notice+.notice{border-top:1px solid rgba(255,255,255,.06)}
+/* زرار الإرسال: ٤٠px، وبينوّر لما يبقى فيه كلام */
+.send{width:40px;height:40px;flex:0 0 40px;background:rgba(255,255,255,.08);
+  opacity:.7;transition:opacity .18s,background .18s}
+.bar textarea:not(:placeholder-shown)~.send{opacity:1;background:rgba(255,255,255,.18)}
 .empty{padding:44px 16px}
 </style>
 </head>

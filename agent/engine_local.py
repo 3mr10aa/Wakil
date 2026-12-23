@@ -232,10 +232,11 @@ def available(paths: EnginePaths) -> tuple[bool, str]:
     """(متاح؟، سبب مكتوب). ما بيقولش «شغال» غير لما يلاقي المكتبة والموديل."""
     lib = paths.library()
     if lib is None:
-        return False, f"مفيش مكتبة محرك في {paths.engine_dir} (المتوقع llama.dll أو libllama.so)"
+        # المسار الخام بيتبعت في حقل منفصل للعمليات، مش في وش المستخدم.
+        return False, "محرك الموديلات مش جاهز — مكتبة المحرك مش موجودة جنب البرنامج"
     models = sorted(paths.models_dir.glob("*.gguf")) if paths.models_dir.exists() else []
     if not models:
-        return False, f"مفيش موديل GGUF في {paths.models_dir}"
+        return False, "محرك الموديلات جاهز بس مفيش موديل — نزّل موديل من الإعدادات"
     try:
         head = read_header(models[0])
     except Exception as exc:
