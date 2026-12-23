@@ -29,3 +29,4 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .\build\clean-wakil.ps1 -WhatIf
           Write-Host ("exit=" + $LASTEXITCODE)
+# rerun 2
