@@ -150,9 +150,12 @@ function Ask([string]$text) {
 $cold = Ask 'اكتب كلمة واحدة بس: مرحبا'
 Write-Host ("step4_cold_reply: " + $cold.reply)
 Write-Host ("step4_cold_seconds: " + $cold.seconds)
+Write-Host ("step4_cold_provider: " + $cold.raw.provider)
+Write-Host ("step4_cold_route: " + ($cold.raw.route | ConvertTo-Json -Compress))
 $warm = Ask 'اكتب كلمة واحدة بس: تمام'
 Write-Host ("step4_warm_reply: " + $warm.reply)
 Write-Host ("step4_warm_seconds: " + $warm.seconds)
+Write-Host ("step4_warm_provider: " + $warm.raw.provider)
 
 $engineAlive = $false
 try {
@@ -161,8 +164,14 @@ try {
     Write-Host ("step4_llama_server_processes: " + $kids.Count)
 } catch { }
 
-$replyOk = ($cold.reply -and $cold.reply.Trim().Length -gt 0 -and
-            $cold.reply -notmatch 'مش متثبّت|مفيش موديل|خطأ|فشل')
+# الرد لازم يكون رد فعلًا، مش رسالة فشل. الرسايل دي كلها اتشافت فعلًا
+# قبل كده (المحرك مش شغال، مفيش موديل، مفيش مزود) — أي واحدة فيها = فشل.
+$badPhrases = 'مش قادر|مقدرتش|مفيش موديل|مش متثبّت|مفيش مزود|كل المزودين فشلوا|مفيش أي مزود'
+$isFailure = ($cold.reply -match $badPhrases)
+$providerOk = ("$($cold.raw.provider)" -eq 'embedded')
+$replyOk = ($cold.reply -and $cold.reply.Trim().Length -gt 0 -and (-not $isFailure) -and $providerOk)
+Write-Host ("step4_reply_is_failure_phrase: " + $isFailure)
+Write-Host ("step4_provider_is_embedded: " + $providerOk)
 Write-Host ("step4_reply_ok: " + $replyOk)
 
 Stop-App

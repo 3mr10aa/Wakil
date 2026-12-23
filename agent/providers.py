@@ -211,7 +211,34 @@ class Router:
                  and self._health.get(p.name, {}).get("cooldown_until", 0) <= now]
         # Never deadlock the agent when every provider is cooling down: probe
         # them in preference order and rebuild health from the live result.
-        return ready or ordered
+        return self._prefer_embedded(ready or ordered)
+
+    def _prefer_embedded(self, ordered: list[ProviderCfg]) -> list[ProviderCfg]:
+        """المحرك المدمج الأول لو محركه وموديله موجودين فعلًا.
+
+        العيب اللي اتقفل (2026-12-23، مقيس على ويندوز): البرنامج كان بينزّل
+        الموديل في مجلده بنجاح (4.68 جيجا، بصمة مطابقة)، وبعدين الشات يروح على
+        أولاما اللي مش متثبّت — فالمحرك اللي جوّه التطبيق عمره ما اشتغل، والرد
+        كان «مش قادر أوصل للمحرك (Ollama)». القاعدة هنا: لو llama.cpp والموديل
+        موجودين، المحرك المدمج أول واحد، وأي مزود تاني يبقى احتياطي.
+        """
+        try:
+            from pathlib import Path as _P
+            from .engine_local import EnginePaths, available
+            root = getattr(self.cfg, "app_root", None) or _P(self.cfg.data_dir).parent
+            ok, _why = available(EnginePaths(_P(root)))
+        except Exception:                          # noqa: BLE001
+            return ordered
+        if not ok:
+            return ordered
+        embedded = [p for p in ordered
+                    if str(getattr(p, "kind", "") or "").lower() == "embedded"]
+        if not embedded:
+            embedded = [ProviderCfg(name="embedded", base_url="", model="",
+                                    kind="embedded", timeout=600.0)]
+        rest = [p for p in ordered
+                if str(getattr(p, "kind", "") or "").lower() != "embedded"]
+        return embedded + rest
 
     def discover_models(self, provider: ProviderCfg) -> list[str]:
         data = _get(f"{provider.base_url}/models",

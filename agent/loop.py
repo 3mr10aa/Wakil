@@ -282,6 +282,18 @@ class Agent:
                 if pr.name == name or (provider is None and pr.kind == "ollama"):
                     provider = pr
                     break
+            # الطريق على المحرك المدمج: مفيش أولاما في الحكاية أصلًا، فالسؤال
+            # «هل موديل أولاما متثبّت» مالوش معنى هنا.
+            if provider is not None and str(getattr(provider, "kind", "")) == "embedded":
+                return ""
+            try:
+                from .engine_local import EnginePaths, available as _eng_available
+                from pathlib import Path as _P2
+                _root = getattr(self.cfg, "app_root", None) or _P2(self.cfg.data_dir).parent
+                if _eng_available(EnginePaths(_P2(_root)))[0]:
+                    return ""
+            except Exception:                  # noqa: BLE001
+                pass
             if provider is None or getattr(provider, "kind", "") != "ollama":
                 return ""
             model = str(getattr(provider, "model", "") or "")

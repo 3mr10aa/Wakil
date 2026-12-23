@@ -85,10 +85,20 @@ num_ctx = 16384
 # api_key_env = "CLOUD_API_KEY"
 
 # توجيه حسب المهمة: chat / vision / code
+# المحرك المدمج: llama.cpp جوّه مجلد التطبيق. ده الطريق الأول للشات والكود،
+# لأنه شغال بلا تركيب أي حاجة وبلا إنترنت. أولاما تحت يبقى احتياطي لو حد
+# مسطّبها. الراوتر كمان بيرجّح المدمج تلقائيًا لو المحرك والموديل موجودين.
+[[providers]]
+name = "embedded"
+kind = "embedded"
+base_url = ""
+model = ""
+timeout = 600.0
+
 [routes]
-chat = "ollama"
+chat = "embedded"
 vision = "ollama"
-code = "ollama"
+code = "embedded"
 
 # piper_path = "C:/piper/piper.exe"
 # piper_model = "C:/piper/ar.onnx"
