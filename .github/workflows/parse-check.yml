@@ -1,0 +1,31 @@
+name: parse-check
+# مؤقت: بيتأكد إن build/clean-wakil.ps1 بيتقرا صح على PowerShell ويندوز.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/parse-check.yml'
+permissions:
+  contents: read
+jobs:
+  parse:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse clean-wakil.ps1
+        shell: powershell
+        run: |
+          $errors = $null
+          $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("build\clean-wakil.ps1", [ref]$tokens, [ref]$errors)
+          if ($errors -and $errors.Count -gt 0) {
+            foreach ($e in $errors) { Write-Host ("PARSE ERROR: " + $e.Message + " at line " + $e.Extent.StartLineNumber) }
+            exit 1
+          }
+          Write-Host "PARSE OK: build/clean-wakil.ps1"
+      - name: Dry run with -WhatIf
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build\clean-wakil.ps1 -WhatIf
+          Write-Host ("exit=" + $LASTEXITCODE)
