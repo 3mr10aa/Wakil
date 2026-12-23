@@ -531,13 +531,13 @@ nav .badge{position:absolute;top:1px;inset-inline-end:1px;margin:0;min-width:16p
 /* شريط تنبيه واحد: خلفية رمادية شبه شفافة، سطر واحد، بلا إطار.
    التنبيهين المتتاليين بيلتحموا في شريط واحد بسطر فاصل شعري. */
 .notice{margin:0 auto;max-width:760px;padding:10px 14px;border-radius:0;
-  background:rgba(255,255,255,.045);border:0;color:var(--muted);font-size:13px;
+  background:rgba(255,255,255,.035);border:0;color:var(--muted);font-size:13px;
   line-height:1.6;text-align:start}
 .notice b{color:var(--text);font-weight:600}
 #health-box{margin:6px 44px 0}
 #health-box .notice:first-child{border-start-start-radius:12px;border-start-end-radius:12px}
 #health-box .notice:last-child{border-end-start-radius:12px;border-end-end-radius:12px}
-#health-box .notice+.notice{border-top:1px solid rgba(255,255,255,.06)}
+#health-box .notice+.notice{margin-top:10px}
 /* زرار الإرسال: ٤٠px، وبينوّر لما يبقى فيه كلام */
 .send{width:40px;height:40px;flex:0 0 40px;background:rgba(255,255,255,.08);
   opacity:.7;transition:opacity .18s,background .18s}
