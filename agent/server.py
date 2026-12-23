@@ -538,6 +538,11 @@ nav .badge{position:absolute;top:1px;inset-inline-end:1px;margin:0;min-width:16p
 #health-box .notice:first-child{border-start-start-radius:12px;border-start-end-radius:12px}
 #health-box .notice:last-child{border-end-start-radius:12px;border-end-end-radius:12px}
 #health-box .notice+.notice{margin-top:10px}
+/* QR الربط: أبيض على أسود عشان الكاميرا تقراه من أي شاشة */
+.qr-box{display:none;padding:12px 0 4px;justify-content:center;order:-1;width:100%}
+.qr-box:not(:empty){display:flex}
+.qr-box svg{width:170px;height:170px;border-radius:10px;background:#fff;padding:8px}
+.warn-line{color:var(--warn)}
 /* زرار الإرسال: ٤٠px، وبينوّر لما يبقى فيه كلام */
 .send{width:40px;height:40px;flex:0 0 40px;background:rgba(255,255,255,.08);
   opacity:.7;transition:opacity .18s,background .18s}
@@ -1852,6 +1857,10 @@ function renderSettings(){
     +'<div class="field"><input type="tel" inputmode="numeric" class="code-in" '
     +'id="set-pair-code" maxlength="6" placeholder="••••••">'
     +'<button class="btn primary small" id="set-pair-go">اقترن</button></div></div>'
+    +'<div class="set-row" id="qr-row"><div class="tx"><b>امسح الكود بالموبايل</b>'
+    +'<span id="qr-msg">بنجهّز كود وQR…</span></div>'
+    +'<div class="field"><button class="btn small" id="qr-new">كود جديد</button></div>'
+    +'<div class="qr-box" id="qr-box"></div></div>'
     +"</div>"
     +'<div class="sec-title">الموديلات المحلية</div>'
     +'<div class="kv" id="models-box"><div class="set-row"><div class="tx">'
@@ -1930,6 +1939,27 @@ function renderSettings(){
   };
   box.querySelector("#set-pair-go").onclick=()=>
     pair(box.querySelector("#set-pair-code").value.trim());
+  /* QR الربط: نفس الكود ونفس العنوان اللي في logs/pair.txt — من نفس النداء */
+  const loadQr=async(force)=>{
+    const qb=box.querySelector("#qr-box"), qm=box.querySelector("#qr-msg");
+    if(!qb||!qm)return;
+    try{
+      const d=await post("/api/pair/qr",{new:!!force});
+      if(d.svg){
+        qb.innerHTML=d.svg;
+        qm.innerHTML='امسحه بكاميرا الموبايل — العنوان '
+          +'<b class="mono" dir="ltr">'+esc(d.host)+'</b> والكود '
+          +'<b class="mono" dir="ltr">'+esc(d.code)+'</b>'
+          +(d.warning?'<br><span class="warn-line">'+esc(d.warning)+"</span>":"");
+      }else{
+        qb.innerHTML="";
+        qm.textContent=d.warning||"مفيش عنوان شبكة — الموبايل مش هيوصل";
+      }
+    }catch(e){ qm.textContent=e.message; }
+  };
+  loadQr(false);
+  const qrNew=box.querySelector("#qr-new");
+  if(qrNew)qrNew.onclick=()=>loadQr(true);
   box.querySelector("#clear-history").onclick=()=>{
     history=[];localStorage.removeItem("agent_history");
     chatEl.innerHTML="";welcome();renderSettings();toast("اتمسح سجل المحادثة");
@@ -4182,6 +4212,31 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
                 except OSError as exc:
                     return self._json({"error": f"تعذر حفظ الإعداد: {exc}"}, 500)
                 return self._json(r)
+            if path == "/api/pair/qr":
+                # مصدر واحد لقيم الربط: الكود + العنوان + رابط wakil:// + الـQR.
+                # نفس النداء بيكتب logs/pair.txt، فالملف والـQR ما يختلفوش.
+                from . import pairing as _pairing
+                try:
+                    info = _pairing.start(
+                        agent.auth, Path(cfg.package_root()),
+                        int(getattr(cfg, "port", 8765)),
+                        force_new=bool(data.get("new")))
+                except Exception as exc:                 # noqa: BLE001
+                    return self._json({"ok": False, "error": str(exc)}, 500)
+                status = lan_status(cfg, scheme=("https" if self._is_https() else "http"))
+                warning = ""
+                if not info.get("uri"):
+                    warning = info.get("message", "")
+                elif not status["active"]:
+                    warning = ("الشبكة المحلية لسه مقفولة — فعّل المفتاح فوق "
+                               "وأعد تشغيل الوكيل، وإلا الموبايل مش هيوصل.")
+                return self._json({
+                    "ok": True, "code": info["code"], "host": info["host"],
+                    "kind": info["kind"], "address": info["address"],
+                    "uri": info["uri"], "svg": info.get("svg"),
+                    "ttl_seconds": 600, "warning": warning,
+                    "active": status["active"]})
+
             if path == "/api/settings/pairing-code":
                 # Owner-only: mint a fresh phone pairing code next to the
                 # LAN toggle, so Amr never hunts for it elsewhere. Role is

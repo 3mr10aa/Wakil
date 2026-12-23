@@ -530,15 +530,13 @@ def run(cfg=None, *, window_check: bool = False, root: Path | None = None,
             # مسار احتياطي من سطر الأوامر: Wakil.exe --pair
             # النافذة مش بتفتح على كونسول (الـEXE بلا console)، فالكود
             # بيتكتب في ملف تقدر تقراه: logs\pair.txt
+            # نفس النداء بيكتب الملف وبيجهّز الـQR — فالملف والـQR ما يختلفوش.
             try:
-                code = agent.auth.new_pairing_code(role="trusted")
-                from .lan import lan_url as _lan_url
-                address = _lan_url(int(port)) or f"http://127.0.0.1:{port}"
-                (root / "logs").mkdir(parents=True, exist_ok=True)
-                (root / "logs" / "pair.txt").write_text(
-                    f"{code}\n{address}\n", encoding="utf-8")
+                from . import pairing as _pairing
+                info = _pairing.start(agent.auth, root, int(port))
                 log(root, f"pair: code + address written to logs/pair.txt "
-                          f"(address={address})")
+                          f"(kind={info['kind']} address={info['address'] or 'none'} "
+                          f"qr={'yes' if info.get('svg') else 'no'})")
             except Exception as exc:                 # noqa: BLE001
                 log(root, f"pair: failed {type(exc).__name__}: {exc}")
         if window_check:
