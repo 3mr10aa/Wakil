@@ -615,8 +615,14 @@ class EngineServer:
             msg = data["choices"][0]["message"]
         except (KeyError, IndexError, TypeError) as exc:
             raise EngineUnavailable(f"رد غير متوقع من المحرك: {str(data)[:200]}") from exc
+        try:
+            finish = data["choices"][0].get("finish_reason") or ""
+        except (KeyError, IndexError, TypeError):
+            finish = ""
         return {"content": msg.get("content") or "",
                 "tool_calls": msg.get("tool_calls") or [],
+                "finish_reason": finish,
+                "max_tokens": max_tokens,
                 # أرقام المحرك نفسه: prompt_tokens و completion_tokens.
                 # من غيرها أي كلام عن «توفير التوكن» يبقى تقدير، مش قياس.
                 "usage": data.get("usage") or {},

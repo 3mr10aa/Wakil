@@ -520,6 +520,8 @@ class Agent:
                     "provider": self.router.last_used or "ollama",
                     "usage": getattr(self.router, "last_usage", {}) or {},
                     "timings": getattr(self.router, "last_timings", {}) or {},
+                    "finish_reason": getattr(self.router, "last_finish_reason", "") or "",
+                    "max_tokens": getattr(self.router, "last_max_tokens", None),
                     "conversation_id": cid}
 
         # ---- السُّلَّم: من يردّ؟ --------------------------------------
@@ -600,6 +602,25 @@ class Agent:
                     only=(_names or None))
                 reply = result.get("content", "")
                 native_calls = result.get("tool_calls") or []
+                if not (reply or "").strip() and not native_calls:
+                    # المحرك بيرجّع رد فاضي أحيانًا (مقيس في E2E: 12.2 ثانية
+                    # بلا نص). المستخدم مايشوفش فقاعة بيضاء: محاولة واحدة
+                    # بطلب صريح، وبعدها رسالة صادقة بدل الفراغ.
+                    for nudge in (
+                            "ردك رجع فاضي. اكتب رد قصير على رسالتي.",
+                            "اكتب سطر واحد بالعربي كرد على رسالتي. ممنوع ترجع فاضي."):
+                        try:
+                            again = self.router.chat_tools(
+                                list(fitted) + [{"role": "user", "content": nudge}],
+                                tools=native_tools, task=task, only=(_names or None))
+                            reply = again.get("content", "") or ""
+                            native_calls = again.get("tool_calls") or []
+                        except ProviderError:
+                            reply = ""
+                        if (reply or "").strip() or native_calls:
+                            break
+                    if not (reply or "").strip() and not native_calls:
+                        reply = "المحرك رجّع رد فاضي المرة دي. ابعت تاني."
             except ProviderError as e:
                 msg = _provider_failure_message(e)
                 failure = _failure_detail(e)
@@ -625,6 +646,8 @@ class Agent:
                         "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
                         "timings": getattr(self.router, "last_timings", {}) or {},
+                        "finish_reason": getattr(self.router, "last_finish_reason", "") or "",
+                        "max_tokens": getattr(self.router, "last_max_tokens", None),
                         "route": dec.as_result(target=self.router.last_used)}
             action = None
             native_call = native_calls[0] if native_calls else None
@@ -705,6 +728,8 @@ class Agent:
                                 "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
                         "timings": getattr(self.router, "last_timings", {}) or {},
+                        "finish_reason": getattr(self.router, "last_finish_reason", "") or "",
+                        "max_tokens": getattr(self.router, "last_max_tokens", None),
                                 "route": dec.as_result(target=self.router.last_used),
                                 "conversation_id": cid,
                                 "finished_on_tool_result": True}
@@ -742,6 +767,8 @@ class Agent:
                         "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
                         "timings": getattr(self.router, "last_timings", {}) or {},
+                        "finish_reason": getattr(self.router, "last_finish_reason", "") or "",
+                        "max_tokens": getattr(self.router, "last_max_tokens", None),
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid}
             if "ask" in action:
@@ -780,6 +807,8 @@ class Agent:
                         "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
                         "timings": getattr(self.router, "last_timings", {}) or {},
+                        "finish_reason": getattr(self.router, "last_finish_reason", "") or "",
+                        "max_tokens": getattr(self.router, "last_max_tokens", None),
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid}
 
@@ -906,6 +935,8 @@ class Agent:
                         "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
                         "timings": getattr(self.router, "last_timings", {}) or {},
+                        "finish_reason": getattr(self.router, "last_finish_reason", "") or "",
+                        "max_tokens": getattr(self.router, "last_max_tokens", None),
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid}
 
@@ -930,6 +961,8 @@ class Agent:
                         "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
                         "timings": getattr(self.router, "last_timings", {}) or {},
+                        "finish_reason": getattr(self.router, "last_finish_reason", "") or "",
+                        "max_tokens": getattr(self.router, "last_max_tokens", None),
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid,
                         "finished_on_tool_result": True}

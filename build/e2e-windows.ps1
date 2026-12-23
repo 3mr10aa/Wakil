@@ -185,6 +185,20 @@ if ($coldPrompt -and $againPrompt -and $coldPrompt -gt 0) {
 }
 Write-Host ("step4_usage: " + ($cold.raw.usage | ConvertTo-Json -Compress))
 
+# ── ٥) ٢٠ طلب متتالي: صفر ردود فاضية، ومع كل طلب finish_reason وطول الرد ──
+$empty = 0
+for ($i = 1; $i -le 20; $i++) {
+    $r = Ask ("قول كلمة واحدة بس رقم " + $i)
+    $len = 0
+    if ($r.reply) { $len = $r.reply.Trim().Length }
+    $fallback = ($r.reply -like '*رد فاضي*')
+    Write-Host ("step5_req_" + $i + ": finish=" + $r.raw.finish_reason + " len=" + $len + " secs=" + $r.seconds + " fallback=" + $fallback)
+    if ($len -eq 0 -or $fallback) { $empty++ }
+}
+Write-Host ("step5_empty_count: " + $empty)
+Write-Host ("step5_ok: " + ($empty -eq 0))
+if ($empty -ne 0) { Write-Host "step5 FAILED: empty replies in 20 requests"; exit 1 }
+
 # سجل المحرك: بيقول أي درجة توزيع فشلت وليه — من غير تخمين.
 Get-ChildItem -LiteralPath (Join-Path $Dist 'logs') -Filter 'engine*.log' -ErrorAction SilentlyContinue |
     Select-Object -First 1 | ForEach-Object {

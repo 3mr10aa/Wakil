@@ -292,6 +292,8 @@ class Router:
                 out = self._embedded().chat(messages)
                 self.last_usage = out.get("usage") or {}
                 self.last_timings = out.get("timings") or {}
+                self.last_finish_reason = out.get("finish_reason") or ""
+                self.last_max_tokens = out.get("max_tokens")
                 return out.get("content", "")
             if self.transport is not None:
                 return self.transport(pr, messages, False)
@@ -638,6 +640,8 @@ def _router_chat_tools_one(self, pr, messages, tools, model):
         # chat_tools مش على chat، فكانت usage/timings بترجع فاضية.
         self.last_usage = out.get("usage") or {}
         self.last_timings = out.get("timings") or {}
+        self.last_finish_reason = out.get("finish_reason") or ""
+        self.last_max_tokens = out.get("max_tokens")
         return out
     key = self.cfg.provider_key(pr)
     if kind == "anthropic":
