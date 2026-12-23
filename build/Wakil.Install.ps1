@@ -253,7 +253,9 @@ function Get-PythonRuntime {
         if (-not (Test-Path -LiteralPath $getpip)) {
             Invoke-Download -Uri 'https://bootstrap.pypa.io/get-pip.py' -OutFile $getpip -What 'تنزيل get-pip.py' | Out-Null
         }
-        Invoke-Exe -FilePath $python -Arguments @($getpip, '--no-warn-script-location') -What 'تثبيت pip'
+        # | Out-Null: Invoke-Exe بترجّع مخرجات الأمر، ولو رجعت هنا بتتحوّل
+        # نتيجة Get-PythonRuntime لمصفوفة (ده اللي كان بيكسر Build-Wakil.ps1).
+        Invoke-Exe -FilePath $python -Arguments @($getpip, '--no-warn-script-location') -What 'تثبيت pip' | Out-Null
         $ok = Test-PipWorks -RuntimePython $python
         if (-not $ok) { Write-Warn2 'pip ما اشتغلش على حزمة embed — بنجرّب حزمة nuget الرسمية' }
     } catch {
@@ -283,7 +285,7 @@ function Get-PythonRuntime {
         }
         Copy-Item -Path (Join-Path $tools '*') -Destination $Runtime -Recurse -Force
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
-        Invoke-Exe -FilePath $python -Arguments @('-m', 'ensurepip', '--upgrade', '--default-pip') -What 'تثبيت pip (nuget)'
+        Invoke-Exe -FilePath $python -Arguments @('-m', 'ensurepip', '--upgrade', '--default-pip') -What 'تثبيت pip (nuget)' | Out-Null
         if (-not (Test-PipWorks -RuntimePython $python)) {
             Fail ('pip مش شغال على بايثون البناء بأي من الطريقتين (embed وnuget).' +
                   "`r`n  بايثون: $python`r`n  جرّب: $python -m pip --version`r`n  وابعت install-log.txt.")
