@@ -45,54 +45,107 @@ jobs:
             Write-Host 'Wakil.exe was not produced'
           }
 
-      # .build يبدأ بنقطة، وupload-artifact من v4.4.0 بيستبعد المسارات المخفية.
-      # فبننقل الملف لمسار ظاهر قبل الرفع.
-      - name: Stage Wakil.exe
+      # الحزمة اللي بتتسلّم: مش الـEXE لوحده. التطبيق بيدوّر على config.toml
+      # وskills\ جنبه (Install-AppFiles في Wakil.Install.ps1 بينسخهم)، وبينشئ
+      # data\ وworkspace\ وlogs\ لوحده.
+      - name: Stage package
         if: success()
         shell: powershell
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item -LiteralPath '.build\dist\Wakil.exe' -Destination 'dist\Wakil.exe' -Force
-          Get-Item -LiteralPath 'dist\Wakil.exe' | Select-Object Length, FullName
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path -LiteralPath 'pkg') { Remove-Item -LiteralPath 'pkg' -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path 'pkg' | Out-Null
+          Copy-Item -LiteralPath '.build\dist\Wakil.exe' -Destination 'pkg\Wakil.exe' -Force
+          if (Test-Path -LiteralPath 'config.toml') { Copy-Item -LiteralPath 'config.toml' -Destination 'pkg\config.toml' -Force }
+          if (Test-Path -LiteralPath 'skills') { Copy-Item -LiteralPath 'skills' -Destination 'pkg\skills' -Recurse -Force }
+          foreach ($d in @('data', 'workspace', 'logs')) { New-Item -ItemType Directory -Force -Path (Join-Path 'pkg' $d) | Out-Null }
+          Get-ChildItem -LiteralPath 'pkg' | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+          $zip = 'dist\Wakil-0.0.4-win64.zip'
+          if (Test-Path -LiteralPath 'dist') { Remove-Item -LiteralPath 'dist' -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+          Compress-Archive -Path 'pkg\*' -DestinationPath $zip -CompressionLevel Optimal -Force
+          $z = Get-Item -LiteralPath $zip
+          Write-Host ("zip_size_bytes=" + $z.Length)
+          Write-Host ("zip_sha256=" + (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower())
 
-      # فحص التطبيق نفسه: يفتح نافذة، يضرب HTTP، ويقفل بكود 0 لو الخادم رد.
-      # ده اللي بيثبت إن الـEXE بيفتح فعلاً، مش إنه اتبنى وبس.
+      # فحص 1: الأمر الداخلي. بيثبت إن الخادم بيرد وإن النافذة بتفتح.
       - name: Smoke test (app --window-check)
         if: success()
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $dir = (Resolve-Path 'dist').Path
+          $dir = (Resolve-Path 'pkg').Path
           $exe = Join-Path $dir 'Wakil.exe'
           $watch = [System.Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $exe -ArgumentList 'app', '--window-check' -PassThru -WorkingDirectory $dir
           $finished = $p.WaitForExit(180000)
           $watch.Stop()
-          $elapsed = [int]$watch.Elapsed.TotalSeconds
-          # No app file content is printed: the repo is public. Exit code,
-          # elapsed time and file presence only.
+          Write-Host ("elapsed: " + [int]$watch.Elapsed.TotalSeconds + "s")
           $mode = Test-Path -LiteralPath (Join-Path $dir 'data\window-mode.json')
-          $log = Test-Path -LiteralPath (Join-Path $dir 'logs\app.log')
-          Write-Host ("elapsed: " + $elapsed + "s")
           Write-Host ("window-mode.json: " + $(if ($mode) { 'present' } else { 'absent' }))
-          Write-Host ("logs/app.log: " + $(if ($log) { 'present' } else { 'absent' }))
           if (-not $finished) {
             try { $p.Kill() } catch { }
             Write-Host 'window-check FAILED (timed out after 180s)'
             exit 1
           }
           Write-Host ("window-check exit code: " + $p.ExitCode)
-          if ($p.ExitCode -ne 0) {
-            Write-Host 'window-check FAILED'
-            exit 1
-          }
+          if ($p.ExitCode -ne 0) { Write-Host 'window-check FAILED'; exit 1 }
           Write-Host 'window-check OK'
 
-      - name: Upload Wakil.exe
+      # فحص 2 (اللي كان ناقص): الضغط المزدوج — من غير أي وسيط خالص.
+      # لازم العملية تفضل شغالة، والنافذة تتسجل بصحة ok.
+      - name: Smoke test (double-click, no arguments)
+        if: success()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = (Resolve-Path 'pkg').Path
+          $exe = Join-Path $dir 'Wakil.exe'
+          $mode = Join-Path $dir 'data\window-mode.json'
+          if (Test-Path -LiteralPath $mode) { Remove-Item -LiteralPath $mode -Force }
+          $p = Start-Process -FilePath $exe -PassThru -WorkingDirectory $dir
+          $deadline = (Get-Date).AddSeconds(60)
+          $alive = $true
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+            if ($p.HasExited) { $alive = $false; break }
+            if (Test-Path -LiteralPath $mode) { break }
+          }
+          Start-Sleep -Seconds 3
+          if (-not $alive -or $p.HasExited) {
+            Write-Host ("no-args exit code: " + $p.ExitCode)
+            Write-Host 'no-args FAILED (process exited on its own)'
+            exit 1
+          }
+          $ok = $false
+          if (Test-Path -LiteralPath $mode) {
+            $m = Get-Content -LiteralPath $mode -Raw | ConvertFrom-Json
+            Write-Host ("no-args engine: " + $m.engine)
+            Write-Host ("no-args health: " + $m.health)
+            $ok = ([string]$m.health -eq 'ok')
+          } else {
+            Write-Host 'no-args window-mode.json: absent'
+          }
+          Write-Host ("no-args still running after " + 60 + "s: " + (-not $p.HasExited))
+          Get-Process -Name 'Wakil' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
+          Get-Process -Name 'msedge' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
+          if (-not $ok) { Write-Host 'no-args FAILED (no healthy window recorded)'; exit 1 }
+          Write-Host 'no-args OK'
+
+      - name: Upload package
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Wakil-package
+          path: dist/Wakil-0.0.4-win64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload bare exe
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Wakil-exe
-          path: dist/Wakil.exe
+          path: pkg/Wakil.exe
           if-no-files-found: error
           retention-days: 7
