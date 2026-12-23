@@ -2479,13 +2479,15 @@ async function loadModelsFolder(el, d){
        + ' جيجا' + (inv.models.length ? ' — ' + esc(inv.models.join('، ')) : ''))
     : 'مفيش أي ملف موديل في المجلد ده.';
   const row=document.createElement("div"); row.className="set-row";
+  /* المسار الخام ممنوع في وش المستخدم (قرار أمرو): بنقول مكانه بالكلام،
+     والمسار الحقيقي في شاشة العمليات بس. الخانة بقت اختيارية للمستخدم
+     اللي عايز يحدد مجلد بنفسه — مش لعرض مسار. */
   row.innerHTML='<div class="tx"><b>مجلد الموديلات</b>'
-    +'<span dir="ltr">'+esc(here)+'</span>'
     +'<span>'+state+'</span>'
-    +(d&&d.inside_app?'<span class="hint">جوّه مجلد البرنامج.</span>'
-      :'<span class="hint">بره مجلد البرنامج.</span>')+'</div>'
+    +(d&&d.inside_app?'<span class="hint">المكان: جوّه مجلد البرنامج.</span>'
+      :'<span class="hint">المكان: بره مجلد البرنامج.</span>')+'</div>'
     +'<div class="field">'
-    +'<input type="text" id="models-path" dir="ltr" placeholder="D:/Wakil/engine/models" value="'+esc(here)+'">'
+    +'<input type="text" id="models-path" dir="ltr" placeholder="اكتب مسار مجلد لو حابب تحدده بنفسك" value="">'
     +'<button class="btn small" id="models-use">استخدم المجلد ده</button>'
     +'<button class="btn small" id="models-app">انقلها جوّه البرنامج</button>'
     +'<button class="btn ghost small" id="models-scan">دوّر على موديل على الجهاز</button>'
@@ -2496,7 +2498,7 @@ async function loadModelsFolder(el, d){
   const use = row.querySelector("#models-use");
   if(use) use.onclick = async () => {
     const path = (row.querySelector("#models-path")||{}).value||"";
-    if(!path) return;
+    if(!path){ toast("اكتب مسار المجلد في الخانة الأول، أو استخدم «انقلها جوّه البرنامج»"); return; }
     use.disabled = true;
     try{ const r = await post("/api/settings/models-dir", {path});
       toast(r.message || "اتغيّر المكان"); }catch(e){ toast(e.message); }
