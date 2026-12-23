@@ -148,6 +148,7 @@ function Ask([string]$text) {
 }
 
 $cold = Ask 'اكتب كلمة واحدة بس: مرحبا'
+Write-Host ("step4_cold_raw: " + (($cold.raw | ConvertTo-Json -Depth 4 -Compress) -replace "`n", ' '))
 Write-Host ("step4_cold_reply: " + $cold.reply)
 Write-Host ("step4_cold_seconds: " + $cold.seconds)
 Write-Host ("step4_cold_provider: " + $cold.raw.provider)
@@ -158,7 +159,7 @@ Write-Host ("step4_warm_seconds: " + $warm.seconds)
 Write-Host ("step4_warm_provider: " + $warm.raw.provider)
 
 # سجل المحرك: بيقول أي درجة توزيع فشلت وليه — من غير تخمين.
-Get-ChildItem -LiteralPath (Join-Path $Dist 'logs') -Filter 'engine-*.log' -ErrorAction SilentlyContinue |
+Get-ChildItem -LiteralPath (Join-Path $Dist 'logs') -Filter 'engine*.log' -ErrorAction SilentlyContinue |
     Select-Object -First 1 | ForEach-Object {
         Write-Host '--- engine log (last 40 lines) ---'
         Get-Content -LiteralPath $_.FullName -Tail 40

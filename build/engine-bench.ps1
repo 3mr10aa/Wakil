@@ -77,7 +77,8 @@ foreach ($m in $models) {
     # الأساس: CPU بس، f16 KV، بلا flash attention، خيوط = أنوية الأداء
     Run-Bench 'baseline: cpu, f16 kv, fa off, perf cores' @('-ngl', '0', '-t', $cores, '-fa', '0') | Out-Null
     Run-Bench 'flash attention on' @('-ngl', '0', '-t', $cores, '-fa', '1') | Out-Null
-    Run-Bench 'kv cache q8_0' @('-ngl', '0', '-t', $cores, '-fa', '0', '-ctk', 'q8_0', '-ctv', 'q8_0') | Out-Null
+    # الكاش المكمّم بيرفض من غير flash attention (llama.cpp)، فالصف ده بـ-fa 1
+    Run-Bench 'kv cache q8_0 + flash attention' @('-ngl', '0', '-t', $cores, '-fa', '1', '-ctk', 'q8_0', '-ctv', 'q8_0') | Out-Null
     Run-Bench 'threads = all logical cpus' @('-ngl', '0', '-t', [Environment]::ProcessorCount, '-fa', '0') | Out-Null
     Run-Bench 'threads = half the perf cores' @('-ngl', '0', '-t', [math]::Max(1, [int]($cores / 2)), '-fa', '0') | Out-Null
     Run-Bench 'no mmap' @('-ngl', '0', '-t', $cores, '-fa', '0', '-mmp', '0') | Out-Null
