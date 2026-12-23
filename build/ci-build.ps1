@@ -62,8 +62,10 @@ try {
     if (-not $py) { Fail ("Get-PythonRuntime ما رجّعتش مسار python.exe. اللي رجع: " + ($pyOut -join ' | ')) }
 
     Write-Step 'تثبيت الاعتماديات وأدوات البناء'
+    # setuptools + wheel: pywebview بيسحب proxy_tools من sdist، والبناء من
+    # المصدر محتاج build backend. من غيرهم pip بيفشل بـbackend-unavailable.
     Install-Packages -RuntimePython $py -Requirements (Join-Path $Root 'requirements.txt') `
-        -Extra @('pyinstaller>=6.0,<7')
+        -Extra @('pyinstaller>=6.0,<7', 'setuptools', 'wheel')
     Write-Ok 'الاعتماديات جاهزة'
 
     Write-Step 'بناء Wakil.exe واحد'
