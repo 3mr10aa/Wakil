@@ -1,5 +1,7 @@
 """إثبات محلي: خطأ السياق من المحرك بيكبّر السياق ويعيد، من غير TypeError."""
 import io, json, sys, urllib.error
+from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import tempfile

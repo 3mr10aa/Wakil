@@ -51,6 +51,11 @@ class GateTests(unittest.TestCase):
         self.assertNotIn("400", result["reply"])
 
     def test_an_installed_model_is_not_blocked(self):
+        # العزل: لقطة الموديلات بتتقاس عند البدء وبتفضل في الذاكرة بين
+        # الاختبارات، فلقطة فاضية من اختبار تاني كانت بتخلي البوابة ترفض.
+        from agent import engine as _e
+        _e._STATUS_SNAPSHOT = None
+        _e._STATUS_SNAPSHOT_AT = 0.0
         with mock.patch("agent.engine.find_binary", return_value=Path("/fake/ollama")), \
              mock.patch("agent.engine.Engine.visible_models",
                         return_value=["qwen2.5:3b"]):
