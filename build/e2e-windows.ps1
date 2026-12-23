@@ -147,16 +147,39 @@ function Ask([string]$text) {
     return @{ reply = $r.reply; seconds = [math]::Round($sw.Elapsed.TotalSeconds, 1); raw = $r }
 }
 
-$cold = Ask 'اكتب كلمة واحدة بس: مرحبا'
+# رسالة تحية عادية: لازم ترد كلام، ومن غير أي نداء أداة.
+$cold = Ask 'مرحبا'
 Write-Host ("step4_cold_raw: " + (($cold.raw | ConvertTo-Json -Depth 4 -Compress) -replace "`n", ' '))
 Write-Host ("step4_cold_reply: " + $cold.reply)
 Write-Host ("step4_cold_seconds: " + $cold.seconds)
 Write-Host ("step4_cold_provider: " + $cold.raw.provider)
 Write-Host ("step4_cold_route: " + ($cold.raw.route | ConvertTo-Json -Compress))
+$toolCalls = @($cold.raw.trace).Count
+Write-Host ("step4_tool_calls: " + $toolCalls)
+Write-Host ("step4_no_tools_on_greeting: " + ($toolCalls -eq 0))
 $warm = Ask 'اكتب كلمة واحدة بس: تمام'
 Write-Host ("step4_warm_reply: " + $warm.reply)
 Write-Host ("step4_warm_seconds: " + $warm.seconds)
 Write-Host ("step4_warm_provider: " + $warm.raw.provider)
+
+# إثبات الكاش: نفس الرسالة بالحرف تاني. مقياس الكاش هو prompt_ms (معالجة
+# البادئة) مش الزمن الكلي — الزمن الكلي بيحكمه طول الرد وتوليد التوكنات.
+$again = Ask 'مرحبا'
+$coldPrompt = $cold.raw.timings.prompt_ms
+$againPrompt = $again.raw.timings.prompt_ms
+Write-Host ("step4b_repeat_reply: " + $again.reply)
+Write-Host ("step4b_repeat_seconds: " + $again.seconds)
+Write-Host ("step4b_cold_prompt_ms: " + $coldPrompt)
+Write-Host ("step4b_repeat_prompt_ms: " + $againPrompt)
+if ($coldPrompt -and $againPrompt -and $coldPrompt -gt 0) {
+    $ratio = [math]::Round(($againPrompt / $coldPrompt), 3)
+    Write-Host ("step4b_cache_ratio: " + $ratio)
+    Write-Host ("step4b_cache_works: " + ($ratio -lt 0.6))
+} else {
+    Write-Host "step4b_cache_ratio: unknown"
+    Write-Host "step4b_cache_works: unknown"
+}
+Write-Host ("step4_usage: " + ($cold.raw.usage | ConvertTo-Json -Compress))
 
 # سجل المحرك: بيقول أي درجة توزيع فشلت وليه — من غير تخمين.
 Get-ChildItem -LiteralPath (Join-Path $Dist 'logs') -Filter 'engine*.log' -ErrorAction SilentlyContinue |
@@ -182,7 +205,7 @@ try {
 $badPhrases = 'مش قادر|مقدرتش|مفيش موديل|مش متثبّت|مفيش مزود|كل المزودين فشلوا|مفيش أي مزود'
 $isFailure = ($cold.reply -match $badPhrases)
 $providerOk = ("$($cold.raw.provider)" -eq 'embedded')
-$replyOk = ($cold.reply -and $cold.reply.Trim().Length -gt 0 -and (-not $isFailure) -and $providerOk)
+$replyOk = ($cold.reply -and $cold.reply.Trim().Length -gt 0 -and (-not $isFailure) -and $providerOk -and ($toolCalls -eq 0))
 Write-Host ("step4_reply_is_failure_phrase: " + $isFailure)
 Write-Host ("step4_provider_is_embedded: " + $providerOk)
 Write-Host ("step4_reply_ok: " + $replyOk)

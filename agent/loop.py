@@ -42,6 +42,7 @@ SYSTEM = """أنت وكيل عمرو الشخصي. عربي مصري، واضح 
 - أي حاجة «دلوقتي/آخر/أحدث» (أخبار، طقس، أسعار، مواعيد): web_search الأول، واذكر المصادر.
 أداة: {"tool": "اسم_الأداة", "args": {...}}
 توضيح: {"ask": "سؤالك"}
+لو الطلب مش واضح، اسأل سؤال قصير. متستخدمش أداة حفظ ولا أي أداة على كلام المستخدم نفسه.
 غير كده: نص عربي عادي."""
 
 #: رأس الرسالة الثانية. كل حاجة بتتغير (أدوات، حقائق، مهارات، ذاكرة المشروع)
@@ -472,6 +473,7 @@ class Agent:
                                 "detail": f"local model {gate} is not installed"},
                     "provider": self.router.last_used or "ollama",
                     "usage": getattr(self.router, "last_usage", {}) or {},
+                    "timings": getattr(self.router, "last_timings", {}) or {},
                     "conversation_id": cid}
 
         # ---- السُّلَّم: من يردّ؟ --------------------------------------
@@ -574,6 +576,7 @@ class Agent:
                 return {"reply": msg, "trace": trace, "failure": failure,
                         "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
+                        "timings": getattr(self.router, "last_timings", {}) or {},
                         "route": dec.as_result(target=self.router.last_used)}
             action = None
             native_call = native_calls[0] if native_calls else None
@@ -653,6 +656,7 @@ class Agent:
                         return {"reply": final, "trace": trace,
                                 "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
+                        "timings": getattr(self.router, "last_timings", {}) or {},
                                 "route": dec.as_result(target=self.router.last_used),
                                 "conversation_id": cid,
                                 "finished_on_tool_result": True}
@@ -689,6 +693,7 @@ class Agent:
                         "recall": self.memory.recall_state(),
                         "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
+                        "timings": getattr(self.router, "last_timings", {}) or {},
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid}
             if "ask" in action:
@@ -726,6 +731,7 @@ class Agent:
                         "question_kind": kind,
                         "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
+                        "timings": getattr(self.router, "last_timings", {}) or {},
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid}
 
@@ -851,6 +857,7 @@ class Agent:
                 return {"reply": msg, "trace": trace, "pending_approval": approval_id,
                         "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
+                        "timings": getattr(self.router, "last_timings", {}) or {},
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid}
 
@@ -874,6 +881,7 @@ class Agent:
                 return {"reply": final, "trace": trace,
                         "provider": self.router.last_used,
                         "usage": getattr(self.router, "last_usage", {}) or {},
+                        "timings": getattr(self.router, "last_timings", {}) or {},
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid,
                         "finished_on_tool_result": True}

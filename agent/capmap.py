@@ -120,6 +120,10 @@ def router(text: str, limit: int = MAX_CAPS) -> list[str]:
             break
         picked.append(cap)
     if not picked:
+        # «مرحبا» مش طلب: من غير أدوات، الموديل يرد كلام. الأدوات بتفتح لما
+        # يكون في كلام يستاهل (فعل/اسم قدرة) أو رسالة أطول من تحية.
+        if len((text or "").split()) <= 3:
+            return []
         picked = list(DEFAULT_CAPS)
     return picked[:limit]
 

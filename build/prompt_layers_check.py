@@ -73,6 +73,14 @@ def main() -> int:
         if total > FIRST_REQUEST_TARGET:
             failures.append(f"«{probe}» أول طلب {total} توكن > {FIRST_REQUEST_TARGET}")
 
+    # «مرحبا» لازم تروح للموديل بلا أي أداة، ومفيش أداة على كلام المستخدم.
+    greeting_tools = expand(router("مرحبا"))
+    print(f"greeting tools: {greeting_tools}")
+    if greeting_tools:
+        failures.append(f"«مرحبا» فتحت أدوات: {greeting_tools}")
+    if "متستخدمش أداة حفظ" not in SYSTEM:
+        failures.append("قاعدة «مفيش أداة على كلام المستخدم» مش في نص النظام")
+
     # البادئة الثابتة لازم تكون نفس البايتات مهما كان السؤال.
     prefixes = {SYSTEM + CAP_MAP for _ in PROBES}
     print()
