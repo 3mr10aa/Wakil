@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 21
+# build-rev: 22
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -212,6 +212,19 @@ jobs:
           $py = '.build\python\python.exe'
           & $py build\timing_check.py
           if ($LASTEXITCODE -ne 0) { Write-Host 'timing_check FAILED'; exit 1 }
+
+      # الـQR: نفس الكود ونفس العنوان اللي في logs\pair.txt، حرف بحرف —
+      # وبعدها بنفكّ الـQR بمفكّك حقيقي (zxing) ونتأكد إنه بيرجّع نفس الرابط.
+      - name: Pair QR check (file and QR carry the same code)
+        if: success()
+        shell: powershell
+        run: |
+          $py = '.build\python\python.exe'
+          & $py build\pair_qr_check.py
+          if ($LASTEXITCODE -ne 0) { Write-Host 'pair_qr_check FAILED'; exit 1 }
+          & $py -m pip install --disable-pip-version-check --quiet zxing-cpp
+          & $py build\qr_decode_check.py
+          if ($LASTEXITCODE -ne 0) { Write-Host 'qr_decode_check FAILED'; exit 1 }
 
       # مسار احتياطي من سطر الأوامر: Wakil.exe --pair بيكتب الكود والعنوان
       # في logs\pair.txt (الـEXE بلا كونسول، فالطباعة مش هتوصل لحد).
