@@ -558,11 +558,11 @@ nav .badge{position:absolute;top:1px;inset-inline-end:1px;margin:0;min-width:16p
   <main class="main glass">
     <!-- chat -->
     <section class="screen on" id="screen-chat">
-      <div id="health-box"></div>
       <div class="screen-head"><h2>المحادثة</h2>
         <p><button class="tab" data-goto="memory">الذاكرة</button>
         <select id="conv-select" aria-label="المحادثات"></select>
         <button class="tab" id="conv-new">محادثة جديدة</button></p></div>
+      <div id="health-box"></div>
       <div class="scroll" id="chat-scroll"><div class="inner" id="chat"></div></div>
       <div class="composer"><div class="inner">
         <div class="chips" id="chips"></div>
