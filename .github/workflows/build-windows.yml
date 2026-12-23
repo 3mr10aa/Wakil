@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 13
+# build-rev: 14
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -202,6 +202,47 @@ jobs:
           $py = '.build\python\python.exe'
           & $py build\ops_check.py
           if ($LASTEXITCODE -ne 0) { Write-Host 'ops_check FAILED'; exit 1 }
+
+      # الـ٨ ثواني: بوابة الشات لازم تقرا لقطة الحالة اللي اتقاست عند البدء،
+      # مش تسأل المحرك تاني. التست بيقيس الزمن وبيمنع أي نداء للمحرك.
+      - name: Chat timing check (no 8-second wait)
+        if: success()
+        shell: powershell
+        run: |
+          $py = '.build\python\python.exe'
+          & $py build\timing_check.py
+          if ($LASTEXITCODE -ne 0) { Write-Host 'timing_check FAILED'; exit 1 }
+
+      # مسار احتياطي من سطر الأوامر: Wakil.exe --pair بيكتب الكود والعنوان
+      # في logs\pair.txt (الـEXE بلا كونسول، فالطباعة مش هتوصل لحد).
+      - name: Pair mode (Wakil.exe --pair writes code and address)
+        if: success()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = (Resolve-Path 'dist').Path
+          $exe = Join-Path $dir 'Wakil.exe'
+          $pairFile = Join-Path $dir 'logs\pair.txt'
+          if (Test-Path -LiteralPath $pairFile) { Remove-Item -LiteralPath $pairFile -Force }
+          $p = Start-Process -FilePath $exe -ArgumentList '--pair' -PassThru -WorkingDirectory $dir
+          $deadline = (Get-Date).AddSeconds(120)
+          while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $pairFile)) {
+            Start-Sleep -Seconds 3
+            if ($p.HasExited) { break }
+          }
+          if (-not (Test-Path -LiteralPath $pairFile)) {
+            try { $p.Kill() } catch { }
+            Write-Host 'pair mode FAILED (no logs\pair.txt)'
+            exit 1
+          }
+          $lines = @(Get-Content -LiteralPath $pairFile)
+          Write-Host ("pair_code_digits: " + $lines[0].Length)
+          Write-Host ("pair_address: " + $lines[1])
+          try { $p.Kill() } catch { }
+          Get-Process -Name 'Wakil' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
+          if ($lines[0] -notmatch '^\d{6}$') { Write-Host 'pair code is not 6 digits'; exit 1 }
+          if ($lines[1] -notmatch '^http://') { Write-Host 'pair address is not a URL'; exit 1 }
+          Write-Host 'pair mode OK'
 
       # ممنوع أي نافذة أوامر: نعدّ العمليات اللي أبوها Wakil.exe.
       - name: No visible shell children

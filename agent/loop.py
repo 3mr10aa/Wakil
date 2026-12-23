@@ -288,17 +288,25 @@ class Agent:
             if not model:
                 return ""
             from pathlib import Path
+            from . import engine as _engine_mod
             from .engine import Engine, find_binary
             root = Path(self.cfg.package_root())
             binary = find_binary(root)
             if not binary and not getattr(self.cfg, "engine_path", ""):
                 return ""                      # no engine on this machine at all
-            engine = Engine(root,
-                            models=(Path(self.cfg.models_dir)
-                                    if getattr(self.cfg, "models_dir", "") else None),
-                            binary_path=(Path(self.cfg.engine_path)
-                                         if getattr(self.cfg, "engine_path", "") else None))
-            seen = engine.visible_models()
+            # اللقطة اللي اتقاست عند البدء: قراءة فورية من الذاكرة، بلا
+            # أي نداء شبكة. ده اللي بيشيل الـ٨ ثواني من أول رسالة.
+            snapshot = _engine_mod.cached_status()
+            seen = None
+            if snapshot is not None and "visible_models" in snapshot:
+                seen = list(snapshot.get("visible_models") or [])
+            if seen is None:
+                engine = Engine(root,
+                                models=(Path(self.cfg.models_dir)
+                                        if getattr(self.cfg, "models_dir", "") else None),
+                                binary_path=(Path(self.cfg.engine_path)
+                                             if getattr(self.cfg, "engine_path", "") else None))
+                seen = engine.visible_models()
             if seen is None:
                 from .model_store import installed_from_disk
                 seen = installed_from_disk(self.cfg)

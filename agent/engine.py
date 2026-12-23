@@ -38,6 +38,41 @@ def models_dir(root: Path) -> Path:
     return engine_dir(root) / "models"
 
 
+# ── لقطة حالة المحرك: تُقاس مرة، وتُقرأ فورًا ────────────────────────────
+# عيب مقيس (2026-12-23): أول رسالة في الشات كانت تستنى ~٨ ثواني، لأن مسار
+# الإرسال كان بيسأل المحرك من جديد (running + version + visible_models =
+# تلات نداءات HTTP بمهلة ٢ ثانية لكل واحد). الحالة بتتقاس مرة واحدة عند
+# البدء وبتتحفظ هنا، والشات بيقرا اللقطة بدل ما يسأل تاني.
+_STATUS_LOCK = threading.Lock()
+_STATUS_SNAPSHOT: dict | None = None
+_STATUS_SNAPSHOT_AT: float = 0.0
+STATUS_SNAPSHOT_MAX_AGE = 6 * 3600
+
+
+def cache_status(state: dict) -> dict:
+    """Store the engine state measured once at startup."""
+    global _STATUS_SNAPSHOT, _STATUS_SNAPSHOT_AT
+    with _STATUS_LOCK:
+        _STATUS_SNAPSHOT = dict(state or {})
+        _STATUS_SNAPSHOT_AT = time.time()
+        return dict(_STATUS_SNAPSHOT)
+
+
+def cached_status(max_age: float | None = STATUS_SNAPSHOT_MAX_AGE) -> dict | None:
+    """The startup snapshot, or None when nothing was measured (or too old)."""
+    with _STATUS_LOCK:
+        state = dict(_STATUS_SNAPSHOT) if _STATUS_SNAPSHOT is not None else None
+        at = _STATUS_SNAPSHOT_AT
+    if state is None:
+        return None
+    age = time.time() - at
+    if max_age is not None and age > max_age:
+        return None
+    state["cached_at"] = at
+    state["cache_age_s"] = round(age, 3)
+    return state
+
+
 def binary_name() -> str:
     return "ollama.exe" if os.name == "nt" else "ollama"
 

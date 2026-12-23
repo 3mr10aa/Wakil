@@ -361,6 +361,7 @@ def _write_mode(root: Path, payload: dict) -> None:
 
 
 def run(cfg=None, *, window_check: bool = False, root: Path | None = None,
+        pair_mode: bool = False,
         open_window_fn: Callable[..., WindowHandle] = open_window) -> int:
     """Start the server, put one window on it, and stay until the window closes.
 
@@ -454,6 +455,13 @@ def run(cfg=None, *, window_check: bool = False, root: Path | None = None,
                         "reason": "المحرك المدمج متشحّن — بيبدأ لما تحتاجه بس"}
     else:
         engine_state = engine.ensure()
+    # اللقطة بتتحفظ مرة واحدة هنا: الشات والحالة بيقروا منها بدل ما يسألوا
+    # المحرك تاني في كل رسالة.
+    try:
+        from .engine import cache_status as _cache_engine_status
+        _cache_engine_status(engine_state)
+    except Exception as _exc:
+        log(root, f"engine: cache failed: {_exc}")
     log(root, f"engine: {engine_state.get('reason')} "
               f"running={engine_state.get('running')} "
               f"binary={engine_state.get('binary') or 'none'}")
@@ -497,7 +505,7 @@ def run(cfg=None, *, window_check: bool = False, root: Path | None = None,
         if not wait_until_up(host, port, timeout=45):
             log(root, "app: the server did not answer on HTTP; giving up")
             return 5
-        url = f"{base}/desktop?t={token}"
+        url = f"{base}/desktop?t={token}" + ("&pair=1" if pair_mode else "")
         handle = open_window_fn(url, root)
         log(root, f"app: window engine = {handle.engine}")
         _write_mode(root, {"engine": handle.engine, "url": base,
@@ -518,6 +526,21 @@ def run(cfg=None, *, window_check: bool = False, root: Path | None = None,
                           "no automatic download (manual button only)")
         except Exception as exc:
             log(root, f"engine check: {type(exc).__name__}: {exc}")
+        if pair_mode:
+            # مسار احتياطي من سطر الأوامر: Wakil.exe --pair
+            # النافذة مش بتفتح على كونسول (الـEXE بلا console)، فالكود
+            # بيتكتب في ملف تقدر تقراه: logs\pair.txt
+            try:
+                code = agent.auth.new_pairing_code(role="trusted")
+                from .lan import lan_url as _lan_url
+                address = _lan_url(int(port)) or f"http://127.0.0.1:{port}"
+                (root / "logs").mkdir(parents=True, exist_ok=True)
+                (root / "logs" / "pair.txt").write_text(
+                    f"{code}\n{address}\n", encoding="utf-8")
+                log(root, f"pair: code + address written to logs/pair.txt "
+                          f"(address={address})")
+            except Exception as exc:                 # noqa: BLE001
+                log(root, f"pair: failed {type(exc).__name__}: {exc}")
         if window_check:
             status, _ = _http_get(f"{base}/")
             ok = status == 200
@@ -607,7 +630,8 @@ def unpack_engine(root: Path) -> int:
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
-        return run(window_check="--window-check" in argv)
+        return run(window_check="--window-check" in argv,
+                   pair_mode="--pair" in argv)
     except SystemExit:
         raise
     except BaseException:  # a windowed EXE has no console to show a traceback in

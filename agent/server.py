@@ -443,7 +443,7 @@ input[type="range"]{accent-color:var(--accent);width:150px}
   <aside class="sidebar glass">
     <div class="brand">
       <div class="mark" id="brand-mark"></div>
-      <div><h1>وكيل عمرو</h1><small>مساعدك الشخصي · <span dir="ltr">v0.0.1</span></small></div>
+      <div><h1>وكيل عمرو</h1><small>مساعدك الشخصي · <span dir="ltr" id="ver-brand"></span></small></div>
     </div>
     <div class="pill"><span class="dot" id="conn-dot"></span><span id="conn-text">بيتصل…</span></div>
     <nav id="nav">
@@ -458,7 +458,7 @@ input[type="range"]{accent-color:var(--accent);width:150px}
     <div class="side-foot">
       <div class="row"><span id="pair-state">الجهاز ده</span>
         <button class="icon-btn" id="theme-btn" title="الوضع الليلي / النهاري"></button></div>
-      <div class="row"><span>شغال على جهازك</span><span dir="ltr">0.0.1</span></div>
+      <div class="row"><span>شغال على جهازك</span><span dir="ltr" id="ver-foot"></span></div>
     </div>
   </aside>
 
@@ -573,7 +573,15 @@ input[type="range"]{accent-color:var(--accent);width:150px}
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const params=new URLSearchParams(location.search);
 const DEMO=params.get("demo")==="1";
-const VERSION="0.0.4";
+const VERSION="__VERSION__";
+/* الإصدار من مكان واحد بس: مفيش رقم مكتوب بالإيد في الواجهة */
+const showVersion=()=>{const b=$("#ver-brand"),f=$("#ver-foot");
+  if(b)b.textContent="v"+VERSION; if(f)f.textContent=VERSION;};
+if(document.readyState==="loading")
+  document.addEventListener("DOMContentLoaded",showVersion);
+else showVersion();
+/* Wakil.exe --pair: النافذة تفتح على مكان الربط على طول */
+if(params.get("pair")==="1")setTimeout(()=>{try{show("settings");}catch(e){}},400);
 
 /* ---------- icons (inline SVG, no emoji) ---------- */
 
@@ -2603,7 +2611,7 @@ MANIFEST = json.dumps({
                "purpose": "any"}]}, ensure_ascii=False)
 
 SERVICE_WORKER = """
-self.addEventListener('install',e=>{e.waitUntil(caches.open('agent-v0.0.1')
+self.addEventListener('install',e=>{e.waitUntil(caches.open('agent-v__VERSION__')
  .then(c=>c.addAll(['/','/manifest.webmanifest','/icon.png'])))});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
  if(u.pathname.startsWith('/api/'))return;  // API always live
@@ -3175,7 +3183,8 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
             path = self._path()
             if path == "/":
                 nonce = secrets.token_urlsafe(18)
-                body = UI.replace("__CSP_NONCE__", nonce).encode("utf-8")
+                body = (UI.replace("__CSP_NONCE__", nonce)
+                        .replace("__VERSION__", __version__)).encode("utf-8")
                 return self._send(body, "text/html; charset=utf-8", nonce=nonce)
             if path == "/desktop":
                 # The app's own window (agent/app.py) signs in here. Loopback
@@ -3184,14 +3193,15 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
                 if session is None:
                     return
                 nonce = secrets.token_urlsafe(18)
-                body = UI.replace("__CSP_NONCE__", nonce).encode("utf-8")
+                body = (UI.replace("__CSP_NONCE__", nonce)
+                        .replace("__VERSION__", __version__)).encode("utf-8")
                 return self._send(body, "text/html; charset=utf-8",
                                   nonce=nonce, headers=session)
             if path == "/manifest.webmanifest":
                 return self._send(MANIFEST.encode("utf-8"),
                                   "application/manifest+json")
             if path == "/sw.js":
-                return self._send(SERVICE_WORKER.encode("utf-8"),
+                return self._send(SERVICE_WORKER.replace("__VERSION__", __version__).encode("utf-8"),
                                   "text/javascript")
             if path == "/icon.svg":
                 return self._send(ICON_SVG.encode("utf-8"), "image/svg+xml")
