@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 15
+# build-rev: 16
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -228,11 +228,21 @@ jobs:
           $deadline = (Get-Date).AddSeconds(120)
           while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $pairFile)) {
             Start-Sleep -Seconds 3
-            if ($p.HasExited) { break }
+            if ($p.HasExited) {
+              Write-Host ("pair process exited early, code: " + $p.ExitCode)
+              break
+            }
           }
           if (-not (Test-Path -LiteralPath $pairFile)) {
             try { $p.Kill() } catch { }
             Write-Host 'pair mode FAILED (no logs\pair.txt)'
+            $appLog = Join-Path $dir 'logs\app.log'
+            if (Test-Path -LiteralPath $appLog) {
+              Write-Host '--- logs\app.log (last 40 lines) ---'
+              Get-Content -LiteralPath $appLog -Tail 40
+            } else { Write-Host 'no logs\app.log either' }
+            Get-ChildItem -LiteralPath $dir -ErrorAction SilentlyContinue |
+              Select-Object -ExpandProperty Name | ForEach-Object { Write-Host ("dist: " + $_) }
             exit 1
           }
           $lines = @(Get-Content -LiteralPath $pairFile)
