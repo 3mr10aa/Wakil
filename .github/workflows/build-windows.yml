@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 18
+# build-rev: 19
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -226,11 +226,14 @@ jobs:
           if (Test-Path -LiteralPath $pairFile) { Remove-Item -LiteralPath $pairFile -Force }
           $p = Start-Process -FilePath $exe -ArgumentList '--pair' -PassThru -WorkingDirectory $dir
           $deadline = (Get-Date).AddSeconds(120)
+          # الـonefile بيعمل عملية أب بتخرج بسرعة، والتطبيق نفسه بيكمل في
+          # عملية ولد. فمش بنقف على خروج الأب — بنستنى الملف لحد المهلة.
           while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $pairFile)) {
             Start-Sleep -Seconds 3
             if ($p.HasExited) {
-              Write-Host ("pair process exited early, code: " + $p.ExitCode)
-              break
+              Write-Host ("launcher exited (code " + $p.ExitCode + ") - still waiting for the child app")
+              $p = Get-Process -Name 'Wakil' -ErrorAction SilentlyContinue | Select-Object -First 1
+              if (-not $p) { Start-Sleep -Seconds 3 }
             }
           }
           if (-not (Test-Path -LiteralPath $pairFile)) {
