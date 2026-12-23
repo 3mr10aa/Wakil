@@ -181,7 +181,13 @@ def diagnose() -> int:
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     # Double-clicking Wakil.exe must open the window, not a headless server.
-    cmd = argv[0] if argv else ("app" if getattr(sys, "frozen", False) else "serve")
+    # --pair من سطر الأوامر: الـEXE مالوش كونسول، فالكود لازم يتكتب في ملف
+    # وتفتح النافذة على مكان الربط. `Wakil.exe --pair` و`Wakil.exe app --pair`
+    # الاتنين بيعملوا نفس الحاجة.
+    pair_flag = "--pair" in argv
+    argv = [a for a in argv if a != "--pair"]
+    cmd = argv[0] if argv else ("app" if (getattr(sys, "frozen", False) or pair_flag)
+                                else "serve")
     # Windows console default is cp1256/cp1252; Arabic output killed the CLI
     # with UnicodeEncodeError on a real Windows build. Never let that happen.
     for stream in (sys.stdout, sys.stderr):
@@ -209,7 +215,8 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "app":
         from .app import run as run_app
         try:
-            return run_app(window_check="--window-check" in argv)
+            return run_app(window_check="--window-check" in argv,
+                           pair_mode=pair_flag)
         except SystemExit:
             raise
         except BaseException as exc:              # noqa: BLE001 - the point is the log
