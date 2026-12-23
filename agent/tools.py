@@ -244,9 +244,15 @@ class Tools:
                          '{"path":"sales.csv"}'),
     }
 
-    def descriptions(self) -> str:
+    def descriptions(self, only: list[str] | None = None) -> str:
+        """وصف الأدوات. `only` بيحدد الأدوات المرسلة فعلاً.
+
+        العيب اللي اتقفل (2026-12-23): ٩٠ أداة = ~٢١١١ توكن في **كل** رسالة،
+        قبل أي كلمة رد. مع `only` بنبعت الأدوات ذات الصلة بس (٨ كحد أقصى).
+        """
+        names = list(self.registry) if only is None else [n for n in only if n in self.registry]
         lines = []
-        for name in self.registry:
+        for name in names:
             description, example = self.TOOL_GUIDANCE.get(name, ("أداة", "{}"))
             lines.append(f"- {name}: {description}. الوسائط: {example}")
         return "\n".join(lines)

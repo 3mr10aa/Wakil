@@ -465,6 +465,9 @@ class EngineServer:
                    "--api-key", self._key, "-c", str(rung["ctx"]),
                    "-t", str(rung["threads"]), "--no-webui",
                    "-ngl", str(rung["ngl"]), "--flash-attn", "on",
+                   # إعادة استخدام الكاش: البادئة الثابتة بتتحسب مرة، وكل
+                   # طلب بعدها بيبدأ من آخرها. خانة واحدة = كاش واحد متصل.
+                   "--cache-reuse", "256", "-np", "1",
                    "--cache-type-k", rung["kv"], "--cache-type-v", rung["kv"]]
             kwargs: dict = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT,
                             "stdin": subprocess.DEVNULL, "text": True, "bufsize": 1}
