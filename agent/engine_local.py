@@ -497,10 +497,19 @@ class EngineServer:
                 tail = " | ".join(self._log[-4:]) or "بلا مخرجات"
                 raise EngineUnavailable(f"المحرك وقف فورًا (كود {self.proc.returncode}): {tail}")
             try:
-                req = urllib.request.Request(f"http://127.0.0.1:{self.port}/health")
+                # المفتاح بيتبعت مع الفحص كمان: llama-server لما بيشتغل بـ
+                # --api-key بيرد 401 على /health، ولما كان الفحص بلا مفتاح
+                # كان بيفضل يستنى ٩٠ ثانية على سيرفر قايم وشغال.
+                headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
+                req = urllib.request.Request(f"http://127.0.0.1:{self.port}/health",
+                                             headers=headers)
                 with urllib.request.urlopen(req, timeout=2) as resp:
                     if resp.status == 200:
                         return
+            except urllib.error.HTTPError as exc:
+                if exc.code in (401, 403):
+                    return          # بيرد وبيطلب مفتاح = السيرفر قايم
+                _time.sleep(0.25)
             except Exception:
                 _time.sleep(0.25)
         self.stop()
