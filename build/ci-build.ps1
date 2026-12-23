@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   بناء Wakil.exe على رَنة ويندوز في جيت هاب (GitHub Actions).
@@ -54,7 +54,12 @@ try {
 
     Write-Step 'تجهيز بايثون خاص بالبناء (من غير مثبّت ومن غير ريجستري)'
     New-Item -ItemType Directory -Force -Path $Build | Out-Null
-    $py = Get-PythonRuntime -Runtime $Runtime -Version $PythonVersion -Cache $Build
+    # Get-PythonRuntime بترجّع مسار python.exe، بس Invoke-Download جوّاها
+    # بترجّع مسار الملف اللي نزّلته كمان، فالبايبلاين بيطلع مصفوفة مش سترينج.
+    # بناخد آخر عنصر اسمه python.exe، وإلا Install-Packages بترفض القيمة.
+    $pyOut = @(Get-PythonRuntime -Runtime $Runtime -Version $PythonVersion -Cache $Build)
+    $py = @($pyOut | Where-Object { "$_" -like '*python.exe' }) | Select-Object -Last 1
+    if (-not $py) { Fail ("Get-PythonRuntime ما رجّعتش مسار python.exe. اللي رجع: " + ($pyOut -join ' | ')) }
 
     Write-Step 'تثبيت الاعتماديات وأدوات البناء'
     Install-Packages -RuntimePython $py -Requirements (Join-Path $Root 'requirements.txt') `

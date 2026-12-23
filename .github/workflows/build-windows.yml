@@ -26,9 +26,8 @@ jobs:
           persist-credentials: false
 
       - name: Build Wakil.exe
-        # pwsh (PowerShell 7) reads UTF-8 without BOM correctly; Windows
-        # PowerShell 5.1 reads ci-build.ps1 as ANSI and fails to parse the
-        # Arabic strings. No source change needed.
+        # pwsh (PowerShell 7): Windows PowerShell 5.1 misreads UTF-8 scripts
+        # without a BOM and fails to parse them.
         shell: pwsh
         run: pwsh -NoProfile -File ./build/ci-build.ps1
 
