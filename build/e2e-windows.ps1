@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
   التشغيل الحقيقي على ويندوز: البرنامج يفتح، ينزّل الموديل من جوه نفسه،
   المحرك يقوم، ورسالة تتبعت ويرد عليها — كله بأرقام مقاسة.
@@ -118,6 +118,24 @@ $gguf = Get-ChildItem -LiteralPath $models -Filter *.gguf -ErrorAction SilentlyC
         Select-Object -First 1
 if (-not $gguf) { Write-Host 'E2E FAILED: مفيش ملف gguf بعد التنزيل'; exit 1 }
 Write-Host ("step3_file_bytes: " + $gguf.Length + "  name: " + $gguf.Name)
+
+# ── ٣ب) الموديل الأصغر كمان: للمقارنة في القياس (3B/4B مقابل 7B) ─────────
+$smallKey = 'huihui-qwen3.5-4b-abliterated-q4_k_m'
+try {
+    Invoke-RestMethod -Uri "$Base/api/engine/model/download" -Method Post `
+        -ContentType 'application/json' -Body (@{ key = $smallKey } | ConvertTo-Json) `
+        -WebSession $session -TimeoutSec 60 | Out-Null
+    $t1 = Get-Date
+    while (((Get-Date) - $t1).TotalMinutes -lt $DownloadMinutes) {
+        Start-Sleep -Seconds 15
+        $s2 = (Invoke-RestMethod -Uri "$Base/api/engine/model/progress" -WebSession $session -TimeoutSec 30).progress
+        if ($s2.state -eq 'done') {
+            Write-Host ("step3b_small_model: done  seconds: " + [math]::Round(((Get-Date) - $t1).TotalSeconds, 1))
+            break
+        }
+        if ($s2.state -eq 'error') { Write-Host ("step3b_small_model_error: " + $s2.error); break }
+    }
+} catch { Write-Host ("step3b_small_model_skipped: " + $_.Exception.Message) }
 
 # ── ٤) رسالة واحدة ورد، بزمن حقيقي (أول رسالة بتشغّل المحرك) ─────────────
 function Ask([string]$text) {

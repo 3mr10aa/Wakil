@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 25
+# build-rev: 26
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -301,6 +301,16 @@ jobs:
         run: |
           $env:PYTHONIOENCODING = 'utf-8'
           powershell -NoProfile -ExecutionPolicy Bypass -File .\build\e2e-windows.ps1
+
+      # قياس المحرك: llama-bench على نفس الموديل اللي البرنامج نزّله،
+      # إعداد واحد متغيّر في كل صف. بيشتغل حتى لو الـE2E فشل، عشان الأرقام
+      # تبقى موجودة في الحالتين.
+      - name: Engine benchmark (tokens/s per setting)
+        if: always()
+        shell: powershell
+        timeout-minutes: 30
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build\engine-bench.ps1
 
       - name: Upload Wakil.exe
         if: success()
