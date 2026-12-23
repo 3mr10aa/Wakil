@@ -152,8 +152,10 @@ class Tunnel:
             line = self._readline(1.0)
             if line is None:
                 if self.process.poll() is not None:
+                    code = self.process.returncode
+                    self._discard()
                     return {"started": False, "reason": "exited",
-                            "message": (f"عميل النفق خرج بكود {self.process.returncode}"
+                            "message": (f"عميل النفق خرج بكود {code}"
                                         " قبل ما يدّي عنوان."), **self.status()}
                 continue
             found = _QUICK_URL.search(line)
@@ -164,6 +166,7 @@ class Tunnel:
                                         "port": self.port,
                                         "at": time.strftime("%Y-%m-%dT%H:%M:%S")})
                 return {"started": True, "reason": "started", **self.status()}
+        self._discard()
         return {"started": False, "reason": "timeout",
                 "message": f"النفق ما ادّاش عنوان في {int(timeout)} ثانية.",
                 **self.status()}
@@ -198,19 +201,44 @@ class Tunnel:
             line = self._readline(1.0)
             if line is None:
                 if self.process.poll() is not None:
+                    code = self.process.returncode
+                    self._discard()
                     return {"started": False, "reason": "exited",
-                            "message": (f"عميل النفق خرج بكود {self.process.returncode}"
+                            "message": (f"عميل النفق خرج بكود {code}"
                                         " — التوكن أو الاسم غلط."), **self.status()}
                 continue
-            if "Registered tunnel connection" in line or "Connection" in line:
+            # السطر اللي بيعني اتصال فعلي عند cloudflared. «Connection» لوحدها
+            # بتظهر في أسطر أخطاء كتير، وكانت بتخلي الشاشة تقول «عنوان ثابت»
+            # والنفق مش قايم أصلًا.
+            if "Registered tunnel connection" in line:
                 self.mode = "named"
                 self.url = hostname
                 write_state(self.root, {"mode": "named", "url": hostname,
                                         "port": self.port,
                                         "at": time.strftime("%Y-%m-%dT%H:%M:%S")})
                 return {"started": True, "reason": "started", **self.status()}
+        self._discard()
         return {"started": False, "reason": "timeout",
                 "message": f"النفق ما اتصلش في {int(timeout)} ثانية.", **self.status()}
+
+    def _discard(self) -> None:
+        """محاولة فاشلة مابتسيبش عملية وراها.
+
+        قبل كده، نفق اتأخر كان يفضل شغال، وكل محاولة تانية ترد
+        «already_running» — فالزرار يبان ميت والمستخدم يعيد تشغيل التطبيق.
+        """
+        proc, self.process = self.process, None
+        if proc is None:
+            return
+        try:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+        except (OSError, ValueError):
+            pass
 
     def _readline(self, timeout: float) -> str | None:
         """One line from the client, or None if nothing came in time."""

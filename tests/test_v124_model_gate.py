@@ -35,6 +35,13 @@ class GateTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(self.root, ignore_errors=True))
+        # لقطة حالة المحرك عند البدء عملية مشتركة على مستوى الوحدة: تست سابق
+        # بيخلي فيها قايمة موديلات قديمة، فالبوابة تقراها بدل المحرك المزيّف
+        # وتفشل في الترتيب الكامل وهي عدّية لوحدها.
+        from agent import engine as _engine
+        _engine._STATUS_SNAPSHOT = None
+        _engine._STATUS_SNAPSHOT_AT = 0.0
+        self.addCleanup(lambda: setattr(_engine, "_STATUS_SNAPSHOT", None))
         self.agent = make_agent(self.root)
         self.addCleanup(self.agent.close)
 

@@ -59,26 +59,72 @@ def _model_missing(body: str) -> str:
     return match.group(1) if match else ""
 
 
+def _provider_host(err: Exception) -> str:
+    """اسم المضيف اللي فشلنا نوصله — من عنوان الطلب أو من نص الخطأ."""
+    url = str(getattr(err, "url", "") or "")
+    if not url:
+        text = str(err)
+        start = text.find("http")
+        if start != -1:
+            url = text[start:].split()[0]
+    if not url:
+        return ""
+    host = url.split("://", 1)[-1].split("/", 1)[0]
+    return host[:120]
+
+
+def _connection_kind(err: Exception) -> str:
+    """نوع فشل الاتصال بالحرف: مهلة، رفض، DNS، أو غير معروف."""
+    text = str(err).lower()
+    if "timed out" in text or "timeout" in text:
+        return "مهلة — المزوّد ما ردّش في الوقت"
+    if "refused" in text:
+        return "المزوّد رفض الاتصال (مفيش خدمة على العنوان ده)"
+    if ("name or service not known" in text or "nodename nor servname" in text
+            or "getaddrinfo" in text or "name resolution" in text):
+        return "مش لاقي عنوان المزوّد (DNS)"
+    if "ssl" in text or "certificate" in text:
+        return "مشكلة في شهادة الأمان (SSL)"
+    return "فشل اتصال"
+
+
 def _provider_failure_message(err: Exception) -> str:
     """One Arabic sentence for him. The raw body goes to the log, not the chat.
 
     He should never read a JSON blob on the screen; the exact text is kept in
     the failure detail and shown behind «تفاصيل».
+
+    كل رسالة هنا بتقول **مين** فشل و**ليه** — مفيش اسم محرك ثابت في الكود:
+    التطبيق بيشتغل مع مزوّدين كتير، و«مش قادر أوصل للمحرك (Ollama)» كانت
+    بتطلع حتى لما المزوّد بعيد، وده اللي خلّى أمرو يشك في المحرك وهو سليم.
     """
     status = int(getattr(err, "status", 0) or 0)
     body = str(getattr(err, "body", "") or "")
+    host = _provider_host(err)
+    where = f" «{host}»" if host else ""
     missing = _model_missing(body)
     if missing:
-        return (f"الموديل «{missing}» مش متثبّت على الجهاز، فالطلب ما اتبعتش. "
+        return (f"الموديل «{missing}» مش متثبّت على المزوّد{where}، فالطلب ما اتبعتش. "
                 "نزّله من الزرار اللي تحت وارجع ابعت.")
+    if status == 429:
+        wait = float(getattr(err, "retry_after", 0.0) or 0.0)
+        tail = f" استنى {int(wait)} ثانية." if wait else ""
+        return (f"المزوّد{where} رفض الطلب: حد المعدل أو الحصة خلص (HTTP 429)."
+                + tail + " جرّب بعد شوية.")
+    if status in (401, 403):
+        return (f"المزوّد{where} رفض الصلاحية (HTTP {status}) — "
+                "المفتاح غلط أو مش متظبط. التفاصيل في السجل.")
     if status == 400:
-        return ("المحرك رفض شكل الطلب (HTTP 400) — الاتصال شغال، "
+        return (f"المزوّد{where} رفض شكل الطلب (HTTP 400) — الاتصال شغال، "
                 "والمشكلة في صيغة الطلب مش في الاتصال. التفاصيل في السجل.")
+    if status >= 500:
+        return (f"المزوّد{where} عنده عطل داخلي (HTTP {status}). "
+                "جرّب تاني؛ لو اتكرر افتح «تفاصيل».")
     if status:
-        return (f"المحرك رد بخطأ {status}. جرّب تاني؛ لو اتكرر افتح «تفاصيل».")
-    # ممنوع نسمّي مزود مش موجود: أمرو كان بيقرا «Ollama» ومفيش أولاما على
-    # جهازه أصلًا، فيدوّر على حاجة مش موجودة. الرسالة تقول اللي حصل بس.
-    return ("مش قادر أوصل للمحرك. اتأكد إنه شغال من «الحالة»، أو نزّل موديل من الإعدادات.")
+        return (f"المزوّد{where} رد بخطأ {status}. جرّب تاني؛ "
+                "لو اتكرر افتح «تفاصيل».")
+    return (f"مش قادر أوصل بالمزوّد{where}: {_connection_kind(err)}. "
+            "اتأكد من الشبكة، أو بدّل المزوّد من الإعدادات.")
 
 
 def _failure_detail(err: Exception) -> dict:
@@ -543,7 +589,9 @@ class Agent:
                 # هيرسل محتوى خاص لمزود مُستبعَد بالتصفية.
                 _names = self.ladder.provider_names(dec.rung, dec.grade)
                 if dec.rung == "r4" and not _names:
-                    return {"reply": "مفيش مزود جائز للمحتوى ده.",
+                    return {"reply": ("مفيش مزود جائز للمحتوى ده: "
+                                      f"درجة المحتوى {dec.grade} مقفولة على "
+                                      "المزوّدين المتاحين."),
                             "trace": [], "provider": "",
                             "route": dec.as_result(), "floor": True,
                             "blocked": [{"rung": "r4", "code": "r4_training_forbidden"}]}
@@ -1161,6 +1209,29 @@ class Agent:
         args = json.loads(exact or row["args"])
         result = self._execute(row["idem_key"], row["tool"], args)
         trace = [{"tool": row["tool"], "args": args, "result": result}]
+        # «اتنفذت» كلمة لازم تبقى صحيحة: بنقرا حالة الصف اللي اتنفذ فعلًا،
+        # مش بنفترض إن النداء نجح. قبل كده الرد كان بيقول «اتنفذت بعد موافقتك»
+        # وتحته نص خطأ، والموبايل يستقبلها 200 كنجاح.
+        # الأداة القرائية مش بتسجّل صف مطالبة، فبنقرا حالتها من نصها المرجّع
+        # (نفس الصيغة اللي ``_execute`` بيرجّعها عند الفشل). غير كده الصف
+        # هو الحقيقة.
+        try:
+            after = self.actions.get_action(row["idem_key"]) or {}
+        except Exception:                         # noqa: BLE001
+            after = {}
+        status = str(after.get("status") or "")
+        if status:
+            done = status in ("succeeded", "done")
+            why = str(after.get("result") or result or "").strip()[:400]
+        else:
+            done = not str(result).startswith("خطأ أثناء تنفيذ")
+            why = str(result).strip()[:400]
+        if not done:
+            # الشكل الناجح مايتغيّرش (عقد الموافقة مجمّد)؛ الحقل بيظهر
+            # في حالة الفشل بس، والـHTTP بيبقى 409.
+            return {"reply": ("الموافقة اتاخدت، بس الفعل **فشل**: "
+                              + (why or "من غير رسالة من الأداة")),
+                    "trace": trace, "failed": True}
         # Resume the paused goal loop when context was stashed (v1.0.3).
         raw = self.memory.get_pref(f"resume:{approval_id}", "")
         # Planner-managed approvals resume via planner.resume_goal, not
@@ -1172,7 +1243,6 @@ class Agent:
         except Exception:
             pass
         if raw:
-            self.memory.set_pref(f"resume:{approval_id}", "")
             try:
                 ctx = json.loads(raw)
                 follow = self.chat(
@@ -1182,12 +1252,21 @@ class Agent:
                     conversation_id=ctx.get("conversation_id"),
                     system_extra="دي خطوة استئناف: الأداة اتنفذت بموافقة "
                                  "عمرو، لا تكررها؛ كمّل من نتيجتها.")
+                self.memory.set_pref(f"resume:{approval_id}", "")
                 return {"reply": f"اتنفذت بعد موافقتك: {result}\n\n{follow.get('reply','')}",
                         "trace": trace + follow.get("trace", []),
                         "resumed": True,
                         "conversation_id": ctx.get("conversation_id")}
-            except Exception:
-                pass
+            except Exception as exc:              # noqa: BLE001
+                # الفعل اتنفذ فعلًا، بس الهدف ما كمّلش. قبل كده ده كان بيتبلع
+                # والمستخدم يقرا «اتنفذت» ويفتكر الحلقة خلصت. الـpref بيفضل
+                # مكانه عشان الاستئناف يبقى ممكن بعد ما السبب يتصلح.
+                return {"reply": (f"اتنفذت بعد موافقتك: {result}\n\n"
+                                  "بس **ما قدرتش أكمّل الهدف**: "
+                                  f"{type(exc).__name__}: {str(exc)[:200]}\n"
+                                  "الخطوة اللي بعد كده لسه ناقصة — جرّب تكمّل تاني."),
+                        "trace": trace, "resumed": False,
+                        "conversation_id": ctx.get("conversation_id")}
         return {"reply": f"اتنفذت بعد موافقتك: {result}", "trace": trace}
 
 

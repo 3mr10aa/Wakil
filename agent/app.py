@@ -334,7 +334,12 @@ def serve_in_background(cfg, desktop_token: str):
     from .server import make_server
 
     agent = Agent(cfg)
-    server = make_server(cfg, agent, desktop_token=desktop_token)
+    try:
+        server = make_server(cfg, agent, desktop_token=desktop_token)
+    except BaseException:
+        # السيرفر ما قامش: ما نسيبش وكيل مفتوح ورا محاولة فاشلة.
+        agent.close()
+        raise
     thread = threading.Thread(target=server.serve_forever, name="wakili-http",
                               daemon=True)
     thread.start()

@@ -216,16 +216,117 @@ def _as_int(value: Any, default: int) -> int:
 # الخطة: تحليل وتحقّق
 # --------------------------------------------------------------------------
 def _extract_json(text: str) -> dict | None:
-    """أول كائن JSON في النص، مع تحمّل سياج ```."""
-    text = str(text or "")
-    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
+    """أول كائن JSON في النص، مع تحمّل سياج ``` وإصلاح الأخطاء الشائعة."""
+    value, _why = repair_json_object(text)
+    return value
+
+
+#: مفتاح من غير قيمة: {"id":"s4","title","role":...} — بيحصل من موديلات كتير.
+def _repair_missing_values(text: str) -> str:
+    """بيحط قيمة فاضية لأي مفتاح جاي بعده مفتاح تاني: ``"title","role"``.
+
+    بيمشي حرف حرف، وبيعرف هو جوّه سلسلة ولا لأ، وجوّه كائن ولا مصفوفة —
+    عشان ما يلمسش محتوى القيم (فيه فواصل كتير جوّه النصوص) وما يعتبرش عنصر
+    في مصفوفة «مفتاح».
+    """
+    out: list[str] = []
+    stack: list[str] = []
+    last_sig = ""
+    i, n = 0, len(text)
+    in_str = False
+    while i < n:
+        ch = text[i]
+        if in_str:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            key_pos = bool(stack) and stack[-1] == "obj" and last_sig in "{,"
+            if key_pos:
+                k = i + 1
+                while k < n:
+                    if text[k] == "\\":
+                        k += 2
+                        continue
+                    if text[k] == '"':
+                        break
+                    k += 1
+                key = text[i:k + 1]
+                m = k + 1
+                while m < n and text[m].isspace():
+                    m += 1
+                if m < n and text[m] == ",":
+                    after = m + 1
+                    while after < n and text[after].isspace():
+                        after += 1
+                    if after < n and text[after] == '"':
+                        out.append(key + ': ""')
+                        last_sig = '"'
+                        i = m
+                        continue
+            in_str = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "{":
+            stack.append("obj")
+        elif ch == "[":
+            stack.append("arr")
+        elif ch in "}]":
+            if stack:
+                stack.pop()
+        if not ch.isspace():
+            last_sig = ch
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def repair_json_object(text: str) -> tuple[dict | None, str]:
+    """بندوّر على كائن JSON ونصلّح الأخطاء الشائعة، وبنرجّع السبب الحقيقي.
+
+    **لردود الموديل بس.** مفيش أي ملف من المستخدم بيمر من هنا: أي JSON من
+    ملف بيتقرا بـ``json.loads`` وبيفشل بصراحة لو مكسور — إصلاح صامت لملف
+    مستخدم أخطر من الفشل.
+
+    الموديلات بترجع خطط كويسة وJSON مكسور شكليًا: مفتاح من غير قيمة، فاصلة
+    زايدة، أو أقواس ذكية. قبل كده كان الرفض بيقول «الخطة فاضية» — سبب غلط
+    بيخلي الموديل يصلّح حاجة مش موجودة. دلوقتي بنصلّح اللي بيتصلّح، ولو فشل
+    بنقول للموديل الحرف اللي وقف عنده.
+    """
+    raw = str(text or "")
+    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw, re.S)
     if fence:
-        text = fence.group(1)
-    start = text.find("{")
-    while start != -1:
-        depth, in_str, esc = 0, False, False
-        for i in range(start, len(text)):
-            ch = text[i]
+        raw = fence.group(1)
+    start = raw.find("{")
+    if start == -1:
+        return None, "مفيش JSON في الرد"
+    body = raw[start:]
+    attempts: list[tuple[str, str]] = [(body, "زي ما هو")]
+    cleaned = (body.replace("\u201c", '"').replace("\u201d", '"')
+                   .replace("\u2018", "'").replace("\u2019", "'"))
+    if cleaned != body:
+        attempts.append((cleaned, "أقواس ذكية"))
+    fixed = _repair_missing_values(cleaned)
+    fixed = re.sub(r",\s*([}\]])", r"\1", fixed)
+    attempts.append((fixed, "مفتاح من غير قيمة"))
+
+    # أقواس زيادة في الآخر: بنجرّب نقصّها واحدة واحدة (خطأ شائع برضه).
+    base = attempts[-1][0].rstrip()
+    for extra in (1, 2):
+        if base.endswith("}" * extra):
+            attempts.append((base[:-extra], f"قوس زيادة ({extra})"))
+
+    last = ""
+    for candidate, _label in attempts:
+        depth, in_str, esc, end = 0, False, False, -1
+        for i, ch in enumerate(candidate):
             if in_str:
                 if esc:
                     esc = False
@@ -241,13 +342,24 @@ def _extract_json(text: str) -> dict | None:
             elif ch == "}":
                 depth -= 1
                 if depth == 0:
-                    try:
-                        value = json.loads(text[start:i + 1])
-                    except json.JSONDecodeError:
-                        break
-                    return value if isinstance(value, dict) else None
-        start = text.find("{", start + 1)
-    return None
+                    end = i
+                    break
+        if end == -1:
+            last = "الكائن مش مقفول"
+            continue
+        slice_ = candidate[:end + 1]
+        for trim in (0, 1, 2):
+            probe = slice_[:-trim] if trim else slice_
+            if trim and not probe.rstrip().endswith(("}", "]")):
+                continue
+            try:
+                value = json.loads(probe)
+            except json.JSONDecodeError as exc:
+                last = f"{exc.msg} عند الحرف {exc.pos}"
+                continue
+            return (value if isinstance(value, dict) else None), ""
+        continue
+    return None, last or "JSON مش مظبوط"
 
 
 def validate_plan(steps: Iterable[Any], *, max_steps: int,
@@ -357,8 +469,11 @@ class MissionStore:
                              ("verdict", "TEXT NOT NULL DEFAULT ''")):
             try:
                 self.db.execute(f"ALTER TABLE mission_steps ADD COLUMN {column} {decl}")
-            except sqlite3.OperationalError:
-                pass
+            except sqlite3.OperationalError as exc:
+                # بس «العمود موجود» هي الحالة المتوقعة. قاعدة مقفولة أو قرص
+                # اتملى لازم تترفع، وإلا العمود ما يتضافش والخطأ يختفي.
+                if "duplicate column" not in str(exc).lower():
+                    raise
         self.db.commit()
 
     # -- إنشاء وقراءة --------------------------------------------------
@@ -599,8 +714,11 @@ class MissionLayer:
             except Exception as exc:                  # noqa: BLE001
                 return (self._single_step(goal),
                         f"fallback: {type(exc).__name__}")
-            data = _extract_json(text) or {}
+            data, why = repair_json_object(text)
             try:
+                if data is None:
+                    # سبب حقيقي، مش «الخطة فاضية»: الموديل يقدر يصلّح JSON.
+                    raise MissionError(f"الرد مش JSON مظبوط: {why}")
                 steps = validate_plan(data.get("steps"), max_steps=self.policy.max_steps,
                                       profiles=self.policy.profiles)
                 return steps, ("model" if attempt == 1 else "model_retry")
@@ -684,7 +802,7 @@ class MissionLayer:
         self._propagate_blocks(mission_id)
         if stopped_for_budget:
             self.store.set_mission(mission_id, status="stopped",
-                                   stop_reason="budget", finished_at=time.time())
+                                   stop_reason="الوقت المسموح للمهمة خلص", finished_at=time.time())
         return self._finish(mission_id, stopped_for_budget=stopped_for_budget)
 
     def resume(self, mission_id: str) -> dict:
@@ -751,13 +869,26 @@ class MissionLayer:
         self.store.set_mission(mission_id, status="running")
         return self.run(mission_id)
 
+    #: حالات خلصت — «اتلغت» عليها محو للحقيقة مش إلغاء.
+    SETTLED = ("done", "failed", "cancelled", "verification_required")
+    _SETTLED_AR = {"done": "خلصت", "failed": "فشلت",
+                   "cancelled": "اتلغت قبل كده",
+                   "verification_required": "خلصت وبنتظر تحقّق"}
+
     def cancel(self, mission_id: str) -> dict:
-        with self._flag_lock:
-            self._cancel_flags[str(mission_id)] = True
-        self.store.set_mission(mission_id, status="cancelling")
         state = self.store.get(mission_id)
         if not state:
             return {"status": "not_found", "reply": "مش لاقي المهمة دي."}
+        if state["status"] in self.SETTLED:
+            # قبل كده الإلغاء كان بيحوّل مهمة «خلصت» أو «فشلت» لـ«اتلغت»،
+            # والتقرير بعدها يقول إن الشغل اتلغى وهو اتنفذ فعلًا.
+            return {**self._result(state), "cancelled": False,
+                    "reply": ("المهمة " + self._SETTLED_AR.get(state["status"], "")
+                              + " — مفيش حاجة تتلغى دلوقتي. "
+                              "الإلغاء بيوقف مهمة شغالة بس.")}
+        with self._flag_lock:
+            self._cancel_flags[str(mission_id)] = True
+        self.store.set_mission(mission_id, status="cancelling")
         if not any(s["status"] == "running" for s in state["steps"]):
             self._cancel_pending(mission_id, "المهمة اتلغت")
             self.store.set_mission(mission_id, status="cancelled", finished_at=time.time())
@@ -815,6 +946,20 @@ class MissionLayer:
 
         if out.get("pending_approval"):
             approval_id = int(out["pending_approval"])
+            # موافقة على فعل مجهول الأثر ممنوعة: لو مش قادرين نقول «لو وافقت
+            # هيحصل إيه»، ما بنطلبش موافقة أصلًا.
+            if not self._effect_known(approval_id):
+                self.store.set_step(
+                    mission_id, idx, status="failed", finished_at=time.time(),
+                    note=("مش قادر أقول أثر الفعل ده (سجل الموافقة مش مقروء) — "
+                          "مش هطلب موافقة على فعل مجهول الأثر."))
+                self.store.set_mission(mission_id, status="needs_attention",
+                                       pending_approval_id=None,
+                                       stop_reason="فعل بأثر غير مفهوم")
+                self._frame(mission_id,
+                            f"الخطوة {step['sid']}: أثر الفعل مش مقروء — وقفت",
+                            kind="blocked")
+                return
             self.store.set_step(mission_id, idx, status="awaiting_approval",
                                 note="محتاجة موافقة قبل التنفيذ",
                                 result=str(out.get("reply", ""))[:4000],
@@ -823,10 +968,30 @@ class MissionLayer:
                                    status="paused_for_approval")
             # المهمة هي اللي بتستكمل بعد الموافقة (``resume``)، فبنلغي استئناف
             # الحلقة المعلّق عشان الخطوة ما تتنفذش مرتين بنفس الموافقة.
+            # **لو الإلغاء فشل، ده حاجز مش تحذير**: لقطة الحلقة لو فضلت
+            # موجودة، الخطوة ممكن تتنفذ مرتين (الحلقة والمهمة) ⇒ أثر مكرر.
             try:
                 self.agent.memory.set_pref(f"resume:{approval_id}", "")
-            except Exception:                     # noqa: BLE001
+            except AttributeError:
+                # **استثناء مقصود، ومش تسهيل**: ده بيحصل مع وكيل اختبار
+                # مالوش ``memory`` خالص. الوكيل الحقيقي دايمًا عنده ذاكرة
+                # (``Agent.memory``)، فأي فشل حقيقي في الإلغاء بيروح للحاجز
+                # اللي تحت ومش بيعدّي. لو حد شال الفرع ده، تستات الوكيل
+                # الوهمي هتقع — ده مقصود عشان يفتكر إنه مقصود.
                 pass
+            except Exception as exc:              # noqa: BLE001
+                self.store.set_step(
+                    mission_id, idx, status="failed", finished_at=time.time(),
+                    note=("مش قادر ألغي استئناف الحلقة للموافقة رقم "
+                          f"{approval_id} ({type(exc).__name__}: {exc}) — "
+                          "وقفت الخطوة عشان ما تتنفذش مرتين."))
+                self.store.set_mission(mission_id, status="needs_attention",
+                                       pending_approval_id=None,
+                                       stop_reason="مش قادر أضمن تنفيذ واحد للموافقة")
+                self._frame(mission_id,
+                            f"الخطوة {step['sid']}: فشل إلغاء استئناف الحلقة — وقفت",
+                            kind="blocked")
+                return
             self._frame(mission_id, f"الخطوة {step['sid']} واقفة على موافقة "
                                     f"رقم {approval_id}", kind="blocked")
             return
@@ -933,8 +1098,11 @@ class MissionLayer:
                      role=str(step.get("role", "")),
                      failure=str(note)[:800], evidence=ev[:2500])}], task="chat")
         except Exception as exc:                      # noqa: BLE001
+            # استثناء في نداء المراجع ≠ قرار مراجع غامض. الأول سببه اتصال
+            # أو مزوّد، والتاني رد مش مفهوم — والاتنين بيتقالوا مختلفين.
             return {"action": "stop",
-                    "reason": f"المراجع مش متاح ({type(exc).__name__})"}
+                    "reason": (f"المراجع مش متاح: {type(exc).__name__} — "
+                               f"{str(exc)[:200]}")}
         data = _extract_json(text) or {}
         action = str(data.get("action") or "").strip().lower()
         cls = str(data.get("class") or "").strip().lower()
@@ -958,7 +1126,8 @@ class MissionLayer:
             return {"action": "stop", "class": cls,
                     "reason": str(data.get("reason") or "")[:300]}
         return {"action": "stop", "class": cls,
-                "reason": "قرار المراجع غير مفهوم — وقفت"}
+                "reason": ("قرار المراجع غير مفهوم — وقفت. الرد اللي جه: "
+                           + (str(text)[:200] if str(text).strip() else "(فاضي)"))}
 
     def _judge(self, mission_id: str, step: dict, evidence: list,
                out: dict) -> tuple[str, str]:
@@ -981,13 +1150,17 @@ class MissionLayer:
                      claim=str(out.get("reply", ""))[:800], evidence=ev[:2500])}],
                 task="chat")
         except Exception as exc:                      # noqa: BLE001
-            return "evidence_only", f"المراجع مش متاح ({type(exc).__name__})"
+            return ("evidence_only",
+                    f"المراجع مش متاح: {type(exc).__name__} — {str(exc)[:200]}")
         data = _extract_json(text) or {}
         verdict = str(data.get("verdict") or "").strip().lower()
         reason = str(data.get("reason") or "").strip()[:400]
         if verdict in ("pass", "fail"):
             return verdict, reason
-        return "fail", reason or "حكم غير مفهوم من المراجع"
+        if reason:
+            return "fail", reason
+        return ("fail", "حكم غير مفهوم من المراجع — الرد اللي جه: "
+                        + (str(text)[:200] if str(text).strip() else "(فاضي)"))
 
     def step_detail(self, mission_id: str, sid: str) -> dict:
         """تفاصيل خطوة واحدة: الدليل الكامل من السجل، مش سطر مقصوص.
@@ -1239,7 +1412,7 @@ class MissionLayer:
             return self._result(self.store.get(mission_id))
         if any(s["status"] in ("failed", "blocked", "uncertain") for s in steps):
             self.store.set_mission(mission_id, status="needs_attention",
-                                   stop_reason="a step did not succeed",
+                                   stop_reason="خطوة ما نجحتش",
                                    finished_at=time.time())
             self._close_frame(mission_id, "needs_attention")
             return self._result(self.store.get(mission_id))
@@ -1249,7 +1422,7 @@ class MissionLayer:
             if gap is not None:
                 return gap
             self.store.set_mission(mission_id, status="verification_required",
-                                   stop_reason="steps without evidence",
+                                   stop_reason="خطوات من غير دليل كافٍ",
                                    finished_at=time.time())
             self._close_frame(mission_id, "verification_required")
             return self._result(self.store.get(mission_id))
@@ -1327,7 +1500,7 @@ class MissionLayer:
                  {"role": "user", "content": prompt}], task="chat")
             return str(verdict), "دليل لكل خطوة + مراجعة النموذج"
         except Exception as exc:                      # noqa: BLE001
-            return (f"مش قادر أراجع: {type(exc).__name__}",
+            return (f"مش قادر أراجع: {type(exc).__name__} — {str(exc)[:200]}",
                     "دليل لكل خطوة فقط (المراجعة مش متاحة)")
 
     # -- مساعدات داخلية ------------------------------------------------
@@ -1478,6 +1651,27 @@ class MissionLayer:
             out.append(row)
         return out
 
+    def _effect_known(self, approval_id: int) -> bool:
+        """هل نقدر نقول أثر الفعل ده بالعربي قبل الموافقة؟
+
+        الأثر بيتحسب من أداة الموافقة ووسائطها. لو الوسائط مش JSON صالح،
+        أو الحساب نفسه وقع، الأثر **مجهول** — والموافقة على فعل مجهول ممنوعة.
+        """
+        row = self._approval(int(approval_id))
+        if not row:
+            return False
+        try:
+            args = json.loads(row.get("args") or "{}")
+            if not isinstance(args, dict):
+                return False
+        except (TypeError, ValueError):
+            return False
+        try:
+            from .approvals import effect_summary
+            return bool(str(effect_summary(str(row.get("tool") or ""), args)).strip())
+        except Exception:                         # noqa: BLE001
+            return False
+
     def _approval(self, approval_id: int) -> dict | None:
         try:
             return self.agent.actions.get_approval(int(approval_id))
@@ -1517,8 +1711,23 @@ class MissionLayer:
             return
         mapped = {"done": "done", "cancelled": "abandoned",
                   "stopped": "abandoned"}.get(str(status), "blocked")
+        last = ""
+        for attempt in (1, 2):
+            try:
+                self.agent.frames.close_frame(frame_id, status=mapped, actor="mission")
+                return
+            except Exception as exc:                  # noqa: BLE001
+                last = f"{type(exc).__name__}: {exc}"
+                if attempt == 1:
+                    time.sleep(0.05)
+        # قفل الإطار مش رفاهية: إطار مفتوح معناه السجل يقول المهمة شغالة
+        # وهي خلصت. لو فشل مرتين، بنسجّل الفشل نفسه في المهمة عشان يبان.
         try:
-            self.agent.frames.close_frame(frame_id, status=mapped, actor="mission")
+            state = self.store.get(mission_id) or {}
+            prev = str(state.get("stop_reason") or "").strip()
+            note = f"الإطار {frame_id} مفتوح: {last}"[:300]
+            self.store.set_mission(mission_id,
+                                   stop_reason=(prev + " · " + note).strip(" ·")[:600])
         except Exception:                             # noqa: BLE001
             pass
 
@@ -1543,8 +1752,10 @@ class MissionLayer:
                              + effect_summary(str(row.get("tool") or ""),
                                               json.loads(row.get("args") or "{}"))
                              + " وافق أو ارفض وبعدين استكمل.")
-            except Exception:                         # noqa: BLE001
-                pass
+            except Exception as exc:                  # noqa: BLE001
+                reply = (f"المهمة واقفة على موافقتك رقم {approval_id}. "
+                         "**مش قادر أقول أثر الفعل ده** "
+                         f"({type(exc).__name__}) — راجع التفاصيل قبل أي موافقة.")
         elif status == "needs_attention":
             reply = (f"وقفت: {len(bad)} خطوة ما نجحتش. مش هتخطّاها ولا هبني على فشلها. "
                      "راجع الدليل وقرّر.")

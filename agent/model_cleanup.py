@@ -133,11 +133,15 @@ def _source_of(path: Path) -> str:
 
 
 def discover(roots: list[Path], *, max_depth: int = 8,
-             deadline_seconds: float = 20.0) -> list[dict]:
+             deadline_seconds: float = 20.0,
+             notes: list | None = None) -> list[dict]:
     """كل الموديلات تحت الأماكن دي — بمسارها وحجمها وآخر تعديل ومصدرها.
 
     بيدور على كل القرص بس **بيسيب** مجلدات النظام والبرامج والمستودعات، وبيوقف
     بعد ``deadline_seconds`` ويرجّع اللي لقاه (الفحص مش هيعطّل الشاشة).
+
+    ``notes``: لو اتبعتت، بتتملي باللي الفحص **ما قدرش** يقراه (مجلد بلا صلاحية،
+    أو الوقت خلص). من غيرها، مجلد فيه جيجابايتات كان يختفي من الشاشة في سكوت.
     """
     items: list[dict] = []
     seen: set[str] = set()
@@ -145,10 +149,21 @@ def discover(roots: list[Path], *, max_depth: int = 8,
     for root in roots:
         root = Path(root)
         if not root.is_dir():
+            if notes is not None:
+                notes.append({"path": str(root), "why": "المسار مش موجود أو مش مجلد"})
             continue
         base_depth = len(root.parts)
-        for current, dirs, files in os.walk(root, onerror=lambda e: None):
+
+        def _walk_error(err, _notes=notes):
+            if _notes is not None:
+                _notes.append({"path": str(getattr(err, "filename", "") or ""),
+                               "why": f"{type(err).__name__}: {err}"})
+
+        for current, dirs, files in os.walk(root, onerror=_walk_error):
             if time.time() > stop_at:
+                if notes is not None:
+                    notes.append({"path": str(root), "why":
+                                  "الفحص وقف عند المهلة — يمكن فيه موديلات ما اتشافتش"})
                 break
             here = Path(current)
             if len(here.parts) - base_depth >= max_depth:
@@ -164,7 +179,10 @@ def discover(roots: list[Path], *, max_depth: int = 8,
                 try:
                     st = path.stat()
                     key = str(path.resolve()).lower()
-                except OSError:
+                except OSError as exc:
+                    if notes is not None:
+                        notes.append({"path": str(path),
+                                      "why": f"مش مقروء: {type(exc).__name__}"})
                     continue
                 if key in seen:
                     continue
@@ -231,7 +249,8 @@ def human(n: float, unit: str | None = None) -> str:
     return fmt(float(n) / (1024 ** i), i)
 
 
-def preview(items: list[dict], *, in_use: set[str] | None = None) -> dict:
+def preview(items: list[dict], *, in_use: set[str] | None = None,
+            in_use_known: bool = True) -> dict:
     """اللي هيتعرض قبل أي حذف: قايمة + مجموع المساحة اللي هتتحرر.
 
     ``in_use`` = مسارات الموديلات الشغالة دلوقتي. دي بتتعرض بعلامة واضحة
@@ -259,12 +278,15 @@ def preview(items: list[dict], *, in_use: set[str] | None = None) -> dict:
         rows.append(dict(
             item,
             in_use=busy,
-            selectable=not busy,
+            # لو مش عارفين الشغال، مفيش صف يتعلم — الحذف كله مقفول.
+            selectable=bool(in_use_known) and not busy,
             size_text=human(int(item.get("size") or 0), total_unit),
             source_text=source_ar.get(str(item.get("source")), str(item.get("source"))),
             kind_text="ناقص" if item.get("partial") else "موديل كامل",
             when=when_text(int(item.get("mtime") or 0)),
-            in_use_text=("مستخدم دلوقتي — البرنامج شغال بيه" if busy else "")))
+            in_use_text=("مستخدم دلوقتي — البرنامج شغال بيه" if busy else
+                         ("" if in_use_known else
+                          "مش متأكد إن ده الموديل الشغال — الحذف مقفول"))))
     # الشغال الأول عشان يبان، والباقي بالحجم
     rows.sort(key=lambda r: (not r["in_use"], -int(r.get("size") or 0)))
     # المجموع المعروض = مجموع الأرقام المعروضة بالظبط (تقريب موحّد)،
@@ -272,6 +294,10 @@ def preview(items: list[dict], *, in_use: set[str] | None = None) -> dict:
     shown_total = round(sum(shown_value(i.get("size") or 0) for i in rows),
                         0 if power == 0 else 1)
     return {"count": len(rows), "total_bytes": total,
+            "in_use_known": bool(in_use_known),
+            "blocked_note": ("" if in_use_known else
+                             "مش قادر أتأكد من الموديل اللي البرنامج شغال بيه "
+                             "دلوقتي، فالحذف متوقف. جرّب تاني بعد ما المحرك يرد."),
             "total_text": (ar(f"{int(shown_total)} بايت") if power == 0
                            else ar(f"{shown_total:.1f}".replace(".", "٫")) + " " + total_unit),
             "total_unit": total_unit,
@@ -371,10 +397,15 @@ def ollama_bin() -> str | None:
 def remove(items: list[dict], allowed: list[dict], *, confirm: str,
            models_dir: Path, journal: Path | None = None,
            in_use: set[str] | None = None,
+           in_use_known: bool = True,
            roots: list[Path] | None = None) -> dict:
     """بيحذف **بس** العناصر اللي في قايمة العرض، وبسطر التأكيد الصح."""
     if str(confirm or "").strip() != CONFIRM_LINE:
         raise CleanupError("الحذف محتاج موافقة صريحة: اكتب السطر المطلوب بالحرف.")
+    if not in_use_known:
+        # «مش معروف» غير «مفيش»: لو مش عارفين الشغال، منحذفش خالص.
+        raise CleanupError("مش قادر أتأكد من الموديل الشغال دلوقتي، "
+                           "فالحذف متوقف لحمايته. جرّب تاني بعد ما المحرك يرد.")
     allowed_paths = {str(Path(a["path"]).resolve()).lower() for a in allowed}
     busy_paths = {str(Path(p).resolve()).lower() for p in (in_use or set())}
     o_names = ollama_names(list(roots or []))

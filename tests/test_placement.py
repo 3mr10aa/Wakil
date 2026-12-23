@@ -167,7 +167,11 @@ class FakeServerFlagTests(unittest.TestCase):
             target = root / "engine" / "llama-server"
             target.write_text(f"#!/bin/sh\nexec {__import__('sys').executable} {stub} \"$@\"\n")
             target.chmod(0o755)
-            srv = EngineServer(EnginePaths(root), startup_timeout=5)
+            # جهاز ثابت في الاختبار: التجربة بتقيس وصول الأعلام لسطر الأوامر،
+            # مش ذاكرة الجهاز اللي بيشغّل الاختبار.
+            srv = EngineServer(EnginePaths(root), startup_timeout=5, hardware={
+                "ram_total_mb": 65536, "ram_free_mb": 60000, "vram_total_mb": None,
+                "vram_free_mb": None, "cores": 8, "gpu": None})
             with self.assertRaises(Exception):
                 srv.start()
             argv = json.loads(argv_log.read_text())

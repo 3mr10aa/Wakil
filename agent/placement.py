@@ -151,13 +151,17 @@ class Plan:
     rung: str
     reason: str
     ladder: list = field(default_factory=list)
+    #: True يعني الخطة **مش آمنة للتشغيل**: رام مش مقروءة، أو الموديل أكبر من
+    #: اللي الجهاز يقدر يشيله. ساعتها المتصل لازم يقول للمستخدم، مش يشغّل.
+    blocked: bool = False
 
     def as_dict(self) -> dict:
         return {"ngl": self.ngl, "ctx": self.ctx, "kv_type": self.kv_type,
                 "threads": self.threads, "ram_floor_mb": round(self.ram_floor_mb),
                 "vram_used_mb": round(self.vram_used_mb),
                 "ram_used_mb": round(self.ram_used_mb),
-                "rung": self.rung, "reason": self.reason}
+                "rung": self.rung, "reason": self.reason,
+                "blocked": self.blocked}
 
 
 def _try(layout: dict, hw: dict, *, ngl_cap: int, ctx: int, kv_type: str,
@@ -182,8 +186,12 @@ def _try(layout: dict, hw: dict, *, ngl_cap: int, ctx: int, kv_type: str,
     ngl = max(0, ngl)
     vram_used = ngl * layer_mb + kv_all * (ngl / blocks if blocks else 0)
     ram_used = (blocks - ngl) * layer_mb
-    ram_budget = (min(ram_free, ram_total) - floor) if ram_total else None
-    if ram_budget is not None and ram_used > ram_budget:
+    if not ram_total:
+        # رام مش مقروءة ≠ رام غير محدودة. التخطيط على رقم مش موجود هو اللي
+        # بيفتح الباب لتوزيع أكبر من الجهاز ويجمّد اللابتوب.
+        return None, "رام الجهاز مش مقروءة — مش هخطّط على رقم مش موجود"
+    ram_budget = min(ram_free or ram_total, ram_total) - floor
+    if ram_used > ram_budget:
         return None, f"الرام مش كفاية ({ram_used:.0f} ميجا مطلوبة، {ram_budget:.0f} متاحة بعد الأرضية)"
     reason = (f"{ngl} طبقة على الكارت و{blocks - ngl} في الرام، "
               f"سياق {ctx}، كاش {kv_type}، {thread_cap(hw)} خيط، "
@@ -219,11 +227,34 @@ def plan(layout: dict, hw: dict, *, ctx_want: int | None = None) -> Plan:
             return candidate
         notes.append(f"{rung} ({why})")
     # آخر حل: مفيش طبقات على الكارت وسياق صغير — بيشتغل من القرص
+    floor = ram_floor_mb(hw)
+    total_mb = float(layout.get("total_bytes") or 0) / MB
+    ram_total = hw.get("ram_total_mb")
+    ram_free = hw.get("ram_free_mb")
+    safe_reason = "مفيش توزيع مريح: أقل سياق وبلا كارت. " + "؛ ".join(notes)
+    if not ram_total and total_mb:
+        # أصغر درجة برضه محتاجة رقم رام: من غيره مش ضامنين إنها آمنة.
+        # (لو حجم الموديل نفسه مش مقروء، مفيش رقم نقرر بيه — بنسيب المحرك
+        # يجرّب، لأن اللي فشل هنا هو قارئ الهيدر مش الذاكرة.)
+        return Plan(ngl=0, ctx=1024, kv_type="q8_0", threads=thread_cap(hw),
+                    ram_floor_mb=floor, vram_used_mb=0, ram_used_mb=total_mb,
+                    rung="الحد الأدنى", blocked=True,
+                    reason=("رام الجهاز مش مقروءة، فمش هشغّل الموديل على أمل إنه "
+                            "يمشي — قيس الرام أو شغّل بموديل أصغر. " + safe_reason),
+                    ladder=[])
+    budget = min(ram_free or ram_total, ram_total) - floor if ram_total else 0
+    # القرار بيتاخد على موديل حقيقي (نصف جيجا وأكبر). ملف تجريبي صغير مش
+    # سبب نرفض نشغّل عشانه.
+    if total_mb >= 512 and total_mb > budget:
+        return Plan(ngl=0, ctx=1024, kv_type="q8_0", threads=thread_cap(hw),
+                    ram_floor_mb=floor, vram_used_mb=0, ram_used_mb=total_mb,
+                    rung="الحد الأدنى", blocked=True,
+                    reason=(f"الموديل محتاج {total_mb:.0f} ميجا رام والمتاح بعد "
+                            f"أرضية النظام {budget:.0f} ميجا — الجهاز ده مش قادر "
+                            "يشغّله. نزّل موديل أصغر. " + safe_reason), ladder=[])
     return Plan(ngl=0, ctx=1024, kv_type="q8_0", threads=thread_cap(hw),
-                ram_floor_mb=ram_floor_mb(hw), vram_used_mb=0,
-                ram_used_mb=float(layout.get("total_bytes") or 0) / MB,
-                rung="الحد الأدنى", reason="مفيش توزيع مريح: أقل سياق وبلا كارت. "
-                + "؛ ".join(notes), ladder=[])
+                ram_floor_mb=floor, vram_used_mb=0, ram_used_mb=total_mb,
+                rung="الحد الأدنى", reason=safe_reason, ladder=[])
 
 
 # ── الدرجة اللي نجحت بتتفتكر لكل جهاز ──────────────────────────────────

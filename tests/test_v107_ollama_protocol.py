@@ -440,7 +440,11 @@ class BehaviourTests(unittest.TestCase):
             finally:
                 agent.close()
             # 0.0.1: he is not handed a command to type; the app offers the fix.
-            self.assertIn("محرك", out["reply"])
+            # 0.0.4: الرسالة بتسمّي المزوّد وعنوانه ونوع الفشل — مش «المحرك
+            # (Ollama)»، لأن التطبيق بيشتغل مع مزوّدين كتير منهم البعيد.
+            self.assertIn("127.0.0.1:1", out["reply"])
+            self.assertIn("رفض الاتصال", out["reply"])
+            self.assertNotIn("Ollama", out["reply"])
             self.assertIn("الإعدادات", out["reply"])
             self.assertNotIn("HTTP 400", out["reply"])
 

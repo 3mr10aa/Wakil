@@ -82,12 +82,19 @@ class ParseTests(unittest.TestCase):
 
 
 class HonestFailureTests(unittest.TestCase):
-    def test_no_library_says_which_folder(self):
+    def test_no_library_says_why_without_leaking_a_path(self):
+        """الرسالة عربية ومفهومة، والمسار الخام مايتعرضش في وش المستخدم.
+
+        الرسالة القديمة كانت إنجليزية وفيها اسم مجلد («engine») — والاتنين
+        اتغيّروا بقرار مقصود: المسار بيتحسب في حقل منفصل للعمليات.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             paths = EnginePaths(Path(tmp))
             ok, why = available(paths)
             self.assertFalse(ok)
-            self.assertIn("engine", why)
+            self.assertIn("مكتبة المحرك مش موجودة", why)
+            self.assertNotIn(str(tmp), why, "مايتعرضش مسار مطلق للمستخدم")
+            self.assertNotIn("engine", why, "الرسالة عربية، مش اسم مجلد")
 
     def test_generate_without_library_raises_named_error(self):
         with tempfile.TemporaryDirectory() as tmp:

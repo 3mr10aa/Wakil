@@ -213,11 +213,35 @@ class Handover:
                     "pending": True,
                     "reason": ("الطلب اتبعت والرد مارجعش — مش عارف الوكيل نفّذ "
                                "ولا لأ. مش هعيده من نفسي؛ القرار لك.")}
+        except Exception as exc:                       # noqa: BLE001
+            # أي فشل تاني (نقل مخصص بيرفع، أو خطأ في الترميز): قبل كده كان
+            # الصف يفضل «اتسلّم» للأبد والنداء يقع — فالمهمة تبان شغالة وهي
+            # مش موجودة، وتتقفل في وش أي إعادة إرسال كـ«مكرر».
+            never_left = self._never_left(exc)
+            code = "peer_unreachable" if never_left else "outcome_unknown"
+            status = "failed" if never_left else "indeterminate"
+            self._row(hid, peer_url, contract, status, code=code,
+                      result=f"{type(exc).__name__}: {exc}"[:300])
+            return {"ok": False, "id": hid, "code": code,
+                    "pending": not never_left,
+                    "reason": ("مش قادر أوصل للوكيل: " + str(exc))[:300] if never_left
+                    else ("الطلب خرج والرد مش معروف (" + type(exc).__name__
+                          + ") — مش هعيده من نفسي؛ القرار لك.")}
 
         # ٢) القبول شرط: لازم يرد بالإطار والسجل، وإلا المهمة مش متسلّمة
         try:
+            if isinstance(body, (bytes, bytearray)):
+                body = bytes(body).decode("utf-8", "replace")
             data = json.loads(body) if isinstance(body, str) else dict(body)
         except Exception:
+            # رد مش JSON: مش «الوكيل رفض» — الرد نفسه مش مفهوم.
+            self._row(hid, peer_url, contract, "indeterminate",
+                      code="unreadable_reply", result=str(body)[:500])
+            return {"ok": False, "id": hid, "code": "unreadable_reply",
+                    "pending": True,
+                    "reason": ("رد الوكيل مش مفهوم، فمش عارف قبل ولا رفض. "
+                               "الطلب ممكن يكون اتنفّذ — القرار لك.")}
+        if not isinstance(data, dict):
             data = {}
         if not data.get("accepted"):
             code = str(data.get("code") or "contract_rejected")
@@ -276,8 +300,11 @@ class Handover:
             if not is_local_host(peer_name):
                 return 403, {"accepted": False, "code": "privacy_blocked"}
         hid = uuid.uuid4().hex[:12]
+        raw_scope = payload.get("scope") or []
+        if not isinstance(raw_scope, (list, tuple)):
+            return 400, {"accepted": False, "code": "bad_scope"}
         contract = Contract(goal=str(payload.get("goal") or ""),
-                            scope=list(payload.get("scope") or []),
+                            scope=[str(s) for s in raw_scope],
                             grade=grade, frame_id=frame_id,
                             ledger=list(payload.get("ledger") or []))
         self._row(hid, peer_name or "inbound", contract, "in_progress")
@@ -293,6 +320,14 @@ class Handover:
             return {"ok": False, "code": "not_found"}
         if row["status"] in ("returned", "refused"):
             return {"ok": False, "code": "already_settled", "status": row["status"]}
+        if row["status"] == "indeterminate" or row["code"] == "outcome_unknown":
+            # «قديمة» معناها «مفيش رد»، مش «مش عارف اتنفذت ولا لأ». لو مسحنا
+            # العلم ده، الاستكمال بعدها بيبعت تاني كإنها ما اتبعتتش — تنفيذ
+            # مزدوج بقرار صامت.
+            return {"ok": False, "code": "needs_decision",
+                    "status": row["status"],
+                    "reason": ("النتيجة مش معروفة. «قديمة» مش هتمسح ده — "
+                               "لازم تقرر: أعيد ولا أعتبرها تمت.")}
         with self._lock:
             self.db.execute(
                 "UPDATE handovers SET status='stale', code='no_reply', updated_at=?"
@@ -312,7 +347,8 @@ class Handover:
             return {"ok": False, "code": "not_found"}
         if row["status"] in ("returned", "refused"):
             return {"ok": False, "code": "already_settled", "status": row["status"]}
-        if row["status"] == "indeterminate" and not force:
+        if (row["status"] == "indeterminate" or row["code"] == "outcome_unknown") \
+                and not force:
             return {"ok": False, "code": "needs_decision",
                     "status": "indeterminate",
                     "reason": ("النتيجة مش معروفة. مش هعيد الإرسال من نفسي — "

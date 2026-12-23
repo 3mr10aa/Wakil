@@ -32,7 +32,10 @@ class ScriptedProvider:
         self.planned = 0
 
     def __call__(self, provider, messages, stream):
-        system = str(messages[0].get("content", "")) if messages else ""
+        # رسايل النظام بقت رسالتين: [0] ثابتة للكاش، و[1] فيها الدور والأدوات
+        # والحقائق. القراءة من [0] بس كانت بتخلي المزوّد ما يشوفش وصف الدور.
+        system = "\n".join(str(m.get("content", "")) for m in messages
+                           if m.get("role") == "system")
         if "أنت مخطط مهام" in system:
             self.planned += 1
             return json.dumps(self.plan, ensure_ascii=False)

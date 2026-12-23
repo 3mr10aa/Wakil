@@ -352,8 +352,11 @@ class EngineServer:
 
     def __init__(self, paths: EnginePaths, *, model: Path | None = None,
                  n_ctx: int = DEFAULT_CTX, threads: int = 0,
-                 startup_timeout: float = 90.0) -> None:
+                 startup_timeout: float = 90.0,
+                 hardware: dict | None = None) -> None:
         self.paths = paths
+        # hardware بيتحدد صريح في الاختبارات بس؛ على الجهاز بنقراه من النظام.
+        self.hardware = hardware
         self.model = Path(model) if model else None
         self.n_ctx = n_ctx
         self.threads = threads or max(1, (os.cpu_count() or 2) - 1)
@@ -388,7 +391,7 @@ class EngineServer:
     def _rungs(self) -> list[dict]:
         """سلّم التوزيع: الخطة الأولى، وبعدها تراجع لو الذاكرة ضربت."""
         from .placement import plan_for_model
-        p = plan_for_model(self.model_path(), self.paths.models_dir)
+        p = plan_for_model(self.model_path(), self.paths.models_dir, hw=self.hardware)
         self.plan = p
         rungs = [{"rung": p.rung, "ngl": p.ngl, "ctx": p.ctx, "kv": p.kv_type,
                   "threads": p.threads}]
@@ -434,6 +437,11 @@ class EngineServer:
                     rungs = [dict(rungs[0], ngl=_ngl, rung="من القياس")] + rungs[1:]
             except Exception:                      # noqa: BLE001
                 pass
+            # خطة «مسدودة» معناها إننا مش ضامنين إن الموديل يشيله الجهاز
+            # (رام مش مقروءة، أو الموديل أكبر من المتاح). التشغيل ساعتها
+            # بيعلّق الجهاز — بنقول للمستخدم بدل ما نجرّب.
+            if self.plan is not None and getattr(self.plan, "blocked", False):
+                raise EngineUnavailable(str(self.plan.reason))
             tried: list[str] = []
             if self.ctx_override:
                 # الطلب اللي فشل كان أطول من السياق: نكبر ونعيد المحاولة.

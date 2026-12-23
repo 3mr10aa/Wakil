@@ -90,7 +90,21 @@ def check_all(cfg, root: Path) -> list[dict]:
     if _ok:
         items.append(_item("engine", True, "محرك الموديلات", _why))
     else:
-        items.append(_item("engine", False, "محرك الموديلات", _why, severity=WARN))
+        # البطاقة لازم تدّي حل، مش تشخيص بس. لو فيه حزمة محرك على الجهاز
+        # (أو جنب البرنامج) بنعرض زرار التنصيب؛ مُوزّع الإصلاحات كان بيعرف
+        # ``engine_pack`` من زمان ومحدش كان بيناديه.
+        _fix, _label, _detail = "", "", _why
+        try:
+            from .engine_pack import find_pack
+            _found = find_pack(cfg) if cfg is not None else {"found": False}
+        except Exception as exc:                  # noqa: BLE001
+            _found = {"found": False}
+            _detail = _why + f" · مش قادر أدوّر على حزمة المحرك ({type(exc).__name__})"
+        if _found.get("found"):
+            _fix, _label = "engine_pack", "نصّب حزمة المحرك"
+            _detail = _why + " — فيه حزمة محرك على الجهاز جاهزة للتنصيب"
+        items.append(_item("engine", False, "محرك الموديلات", _detail,
+                           fix=_fix, fix_label_ar=_label, severity=WARN))
 
     # ---- models
     from .model_store import inventory, models_dir as mdir, scan
@@ -255,8 +269,13 @@ def apply_fix(cfg, root: Path, key: str) -> dict:
         try:
             rewrite(getattr(cfg, "config_path", root / "config.toml"),
                     {"port": int(port)})
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as exc:
+            # التغيير حصل في الجلسة دي بس، والملف ما اتكتبش. لو قلنا «اتصلح»
+            # أمرو يعيد التشغيل ويلاقي المنفذ القديم ويفتكر إننا صلّحنا.
+            return {"ok": False,
+                    "message": (f"غيّرت المنفذ لـ{port} **للمرة دي بس** — "
+                                f"مش قادر أكتب الإعدادات ({type(exc).__name__}: {exc}). "
+                                "هيرجع زي ما كان بعد إعادة التشغيل.")}
         return {"ok": True, "message": f"غيّرت المنفذ لـ{port} — محتاج إعادة تشغيل."}
 
     if key == "data":
@@ -273,8 +292,11 @@ def apply_fix(cfg, root: Path, key: str) -> dict:
         try:
             rewrite(getattr(cfg, "config_path", root / "config.toml"),
                     {"data_dir": str(fallback)})
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as exc:
+            return {"ok": False,
+                    "message": (f"البيانات هتتكتب في {fallback} **للمرة دي بس** — "
+                                f"مش قادر أكتب الإعدادات ({type(exc).__name__}: {exc}). "
+                                "بعد إعادة التشغيل هيرجع للمكان القديم.")}
         return {"ok": True, "message": f"نقلت البيانات لـ{fallback}."}
 
     return {"ok": False, "message": "إصلاح غير معروف."}

@@ -21,6 +21,7 @@ Security model (review 1.0.1 §4.2-4.5, §5.1, Phase 0):
 from __future__ import annotations
 
 import ipaddress
+import errno
 import json
 import os
 import subprocess
@@ -2862,23 +2863,30 @@ def cleanup_remove(cfg, agent, data: dict) -> tuple[int, dict]:
         out = model_cleanup.remove(allowed, scan["items"],
                                    confirm=str(data.get("confirm") or ""),
                                    models_dir=_mdir(cfg),
-                                   in_use=active_model_paths(cfg, agent),
+                                   in_use=active_model_paths(cfg, agent) or set(),
+                                   in_use_known=scan.get("in_use_known", True),
                                    roots=[Path(p) for p in (scan.get("roots") or [])])
     except model_cleanup.CleanupError as exc:
         return 400, {"ok": False, "error": str(exc),
                      "confirm_line": model_cleanup.CONFIRM_LINE}
+    journal_errors: list[str] = []
     for row in out["removed"]:
         try:
             agent.actions.record_event(
                 "delete_file", {"path": row["path"]}, "succeeded",
                 result=(f"اتحذف موديل ({row['size']} بايت) → {row['moved_to']}"),
                 evidence="حذف بموافقة مكتوبة من شاشة التنضيف")
-        except Exception:                      # السجل المحلي موجود كمان
-            pass
+        except Exception as exc:               # noqa: BLE001
+            # الحذف حصل. لو سجل الأفعال وقع، ده بيتبلّغ مش بيتبلع.
+            journal_errors.append(f"{row['path']}: {type(exc).__name__}: {exc}"[:200])
+    if journal_errors:
+        out["journal_errors"] = journal_errors
+        out["reply"] = (str(out.get("reply") or "")
+                        + f" (تنبيه: {len(journal_errors)} حذف مش مسجّل في سجل الأفعال.)")
     return 200, {"ok": True, **out}
 
 
-def active_model_paths(cfg, agent=None) -> set[str]:
+def active_model_paths(cfg, agent=None) -> set[str] | None:
     """الموديل اللي المحرك شغال بيه فعلًا — ما يتلمسش.
 
     المصدر مش تخمين: `engine_local` بيحمّل الموديل المحدد لو موجود، وإلا
@@ -2889,10 +2897,11 @@ def active_model_paths(cfg, agent=None) -> set[str]:
     from .model_store import models_dir as _mdir
 
     out: set[str] = set()
+    unknown = False
     try:
         mdir = Path(_mdir(cfg))
     except Exception:                          # noqa: BLE001
-        return out
+        return None
 
     # ١) المحرك نفسه لو شغال: هو اللي يعرف الموديل الحقيقي
     try:
@@ -2904,7 +2913,8 @@ def active_model_paths(cfg, agent=None) -> set[str]:
                 if path.is_file():
                     out.add(str(path))
     except Exception:                          # noqa: BLE001
-        pass
+        # المحرك شغال ومش راضي يقول موديله: مفيش إجابة، مش إجابة فاضية.
+        unknown = True
 
     # ٢) الموديل المختار صريح في الإعدادات
     override = str(getattr(cfg, "gguf_model", "") or "").strip()
@@ -2914,7 +2924,7 @@ def active_model_paths(cfg, agent=None) -> set[str]:
             if path.is_file():
                 out.add(str(path))
         except Exception:                      # noqa: BLE001
-            pass
+            unknown = True
 
     # ٣) نفس قاعدة المحرك: أول ملف gguf بالترتيب هو اللي هيتحمّل
     try:
@@ -2922,8 +2932,9 @@ def active_model_paths(cfg, agent=None) -> set[str]:
         if models:
             out.add(str(models[0]))
     except Exception:                          # noqa: BLE001
-        pass
-    return out
+        unknown = True
+    # None معناها «مش عارف» — والتنظيف بيمتنع، مش يفرض إن مفيش موديل شغال.
+    return None if unknown else out
 
 
 def cleanup_scan(cfg, agent=None) -> dict:
@@ -2933,9 +2944,21 @@ def cleanup_scan(cfg, agent=None) -> dict:
 
     extra = [str(x) for x in (getattr(cfg, "cleanup_dirs", []) or [])]
     roots = model_cleanup.default_roots(_mdir(cfg), extra=extra)
-    items = model_cleanup.discover(roots)
-    out = model_cleanup.preview(items, in_use=active_model_paths(cfg, agent))
+    skipped: list = []
+    items = model_cleanup.discover(roots, notes=skipped)
+    used = active_model_paths(cfg, agent)
+    out = model_cleanup.preview(items, in_use=used or set(),
+                                in_use_known=used is not None)
     out["roots"] = [str(r) for r in roots]
+    # اللي الفحص ما قدرش يقراه بيتقال، مش بيختفي: مجلد بلا صلاحية ممكن يكون
+    # فيه جيجابايتات، والشاشة كانت بتقول «مفيش» وهي مش عارفة.
+    out["unreadable"] = skipped[:20]
+    out["unreadable_count"] = len(skipped)
+    if skipped:
+        out["blocked_note"] = (
+            (out.get("blocked_note") or "") +
+            f" · {len(skipped)} مكان ما اتقراش في الفحص — "
+            "ممكن يكون فيه موديلات مش ظاهرة تحت.").strip(" ·")
     return out
 
 
@@ -3162,6 +3185,7 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
                                  "max-age=31536000; includeSubDomains")
 
         def _json(self, obj, code=200, extra_headers=None):
+            self._responded = True
             body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -3177,6 +3201,7 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
 
         def _send(self, body: bytes, ctype: str, nonce: str | None = None,
                   headers: list[tuple[str, str]] | None = None):
+            self._responded = True
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -3372,8 +3397,16 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
             if length < 0 or length > cfg.max_request_bytes:
                 self._json({"error": "حجم الطلب أكبر من الحد المسموح"}, 413)
                 return None
+            payload = b"{}"
+            if length:
+                payload = self.rfile.read(length)
+                if len(payload) < length:
+                    # الاتصال اتقطع في نص الجسم. «JSON غير صالح» كانت بتقول
+                    # للمستخدم إن بياناته غلط وهو أصلاً ما بعتهاش كاملة.
+                    self._json({"error": (f"الطلب وصل ناقص ({len(payload)} من "
+                                          f"{length} بايت) — أعد الإرسال")}, 400)
+                    return None
             try:
-                payload = self.rfile.read(length) if length else b"{}"
                 data = json.loads(payload or b"{}")
             except (json.JSONDecodeError, UnicodeDecodeError):
                 self._json({"error": "JSON غير صالح"}, 400)
@@ -3384,7 +3417,38 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
             return data
 
         # ------------------------------------------------------------- GET
+        def _guarded(self, fn) -> None:
+            """أي استثناء غير متوقع = رد JSON مفهوم.
+
+            قبل كده الاستثناء كان يطلع من المعالج، فيقفل الاتصال، والموبايل
+            يقول «مشكلة في الشبكة» من غير أي سبب. دلوقتي السبب بيتقال
+            (بلا تفاصيل داخلية) والخطأ بيتسجل في التشخيص.
+            """
+            try:
+                return fn()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except BaseException as exc:                # noqa: BLE001
+                try:
+                    from . import diagnostics as _d
+                    _d.record(cfg, "handler_exception", detail=str(exc)[:300],
+                              extra={"path": self._path(),
+                                     "kind": type(exc).__name__})
+                except Exception:
+                    pass
+                if getattr(self, "_responded", False):
+                    return                              # اترد بالفعل؛ مفيش تصليح
+                try:
+                    self._json({"error": ("حصل خطأ داخلي وأنا بنفّذ الطلب "
+                                          f"({type(exc).__name__}). "
+                                          "مفيش حاجة اتغيّرت؛ جرّب تاني.")}, 500)
+                except Exception:
+                    pass
+
         def do_GET(self):
+            return self._guarded(self._handle_get)
+
+        def _handle_get(self):
             if not self._guard():
                 return
             path = self._path()
@@ -3707,6 +3771,7 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
                     events.put(None)
 
             threading.Thread(target=run, daemon=True).start()
+            self._responded = True
             self.send_response(200)
             self._security_headers(api=True)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -3726,6 +3791,9 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
 
         # ------------------------------------------------------------ POST
         def do_POST(self):
+            return self._guarded(self._handle_post)
+
+        def _handle_post(self):
             if not self._guard():
                 return
             path = self._path()
@@ -3894,7 +3962,13 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
                     if guard is not None:
                         code = int(guard.pop("status", 400))
                         return self._json(guard, code)
-                return self._json(agent.decide_approval(approval_id, approved))
+                out = agent.decide_approval(approval_id, approved)
+                # كود HTTP يطابق الواقع: فعل فشل مش 200. الواجهة بتعرض
+                # ``error`` لما الرد مش ناجح، فبنحط نفس الجملة فيه.
+                code = 409 if out.get("failed") else 200
+                if code != 200:
+                    out = {**out, "error": out.get("reply", "الفعل فشل")}
+                return self._json(out, code)
             if path == "/api/approve/batch":
                 ids = data.get("ids", [])
                 if not isinstance(ids, list) or not ids or len(ids) > 100:
@@ -3903,8 +3977,13 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
                     clean = [int(x) for x in ids]
                 except (TypeError, ValueError):
                     return self._json({"error": "معرّفات موافقات غير صالحة"}, 400)
-                return self._json(agent.decide_batch(
-                    clean, bool(data.get("approved", True))))
+                out = agent.decide_batch(clean, bool(data.get("approved", True)))
+                failed = [r for r in (out.get("results") or [])
+                          if isinstance(r, dict) and r.get("failed")]
+                if failed:
+                    out = {**out, "error": f"{len(failed)} موافقة فشل تنفيذها"}
+                    return self._json(out, 409)
+                return self._json(out)
             if path.startswith("/api/selfdev/"):
                 # تطوير النفس (v1.0.16): اقتراح/تطبيق/رجوع/سجل — كلهم من
                 # `selfdev.run`، نفس الدالة اللي الأداة وأمر
@@ -4404,8 +4483,19 @@ def make_server(cfg: Config, agent: Agent,
             "tls_cert_file/tls_key_file، أو اشتغل ورا reverse proxy/"
             "Tailscale على loopback، أو أكّد صراحةً بـ insecure_lan=true "
             "لو فاهم إن HTTP مكشوف على الشبكة.")
-    server = ThreadingHTTPServer((cfg.host, cfg.port),
-                                 make_handler(agent, desktop_token))
+    try:
+        server = ThreadingHTTPServer((cfg.host, cfg.port),
+                                     make_handler(agent, desktop_token))
+    except OSError as exc:
+        # المنفذ مشغول = الحالة اليومية (التطبيق فاتح مرتين)، وكانت بتطلع
+        # traceback إنجليزي خام. الرسالة تقول اللي حصل وإيه اللي يتعمل.
+        busy = getattr(exc, "errno", None) in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", -1))
+        if busy:
+            raise ValueError(
+                f"المنفذ {cfg.port} مشغول — فيه نسخة تانية من وكيلي شغالة؟ "
+                "اقفلها أو غيّر المنفذ من الإعدادات.") from exc
+        raise ValueError(
+            f"مش قادر أفتح المنفذ {cfg.port} على {cfg.host}: {exc}") from exc
     _start_default_model_download(cfg)
     server.daemon_threads = True
     server._is_tls = bool(cert)

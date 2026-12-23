@@ -893,11 +893,22 @@ class McpRegistry:
     def __init__(self, path: Path):
         self.path = Path(path)
         self.servers: dict = {}
+        # ملف السجل لو باظ، الخوادم مش «مش موجودة» — السجل نفسه مش مقروء.
+        # الفرق مهم: قبل كده كانت القايمة تطلع فاضية في سكوت.
+        self.load_error: str = ""
         if self.path.exists():
             try:
-                self.servers = json.loads(self.path.read_text(encoding="utf-8"))
-            except Exception:
+                loaded = json.loads(self.path.read_text(encoding="utf-8"))
+            except Exception as exc:
                 self.servers = {}
+                self.load_error = f"{type(exc).__name__}: {exc}"
+            else:
+                if isinstance(loaded, dict):
+                    self.servers = loaded
+                else:
+                    self.servers = {}
+                    self.load_error = ("الملف مش قاموس أسماء وخوادم "
+                                       f"({type(loaded).__name__})")
 
     def _save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -915,6 +926,10 @@ class McpRegistry:
         return f"سُجّل خادم MCP: {name}"
 
     def list(self) -> str:
+        if self.load_error:
+            return (f"سجل خوادم MCP مش مقروء ({self.load_error}) — "
+                    f"الملف: {self.path}. مش بقول إن مفيش خوادم؛ "
+                    "الملف نفسه تالف، وصلّحه أو امسحه وسجّل الخوادم من جديد.")
         return json.dumps(self.servers, ensure_ascii=False) if self.servers else "لا خوادم MCP مسجلة."
 
     def list_tools(self, name: str) -> str:
@@ -966,6 +981,7 @@ class McpRegistry:
         err_sink: list = []
 
         overflow = {"stdout": False}
+        read_errors: list = []
 
         def _reader(stream, sink, track_overflow=False):
             kept = bytearray()
@@ -978,8 +994,10 @@ class McpRegistry:
                         kept += chunk[:MCP_MAX_OUTPUT_BYTES - len(kept)]
                     if track_overflow and len(kept) >= MCP_MAX_OUTPUT_BYTES:
                         overflow["stdout"] = True
-            except Exception:
-                pass
+            except Exception as exc:
+                # قراءة المخرَج فشلت: أي رد ناقص مش دليل على إن النداء فشل،
+                # ولا على إنه نجح. بنسجّل السبب بدل ما نبلعه.
+                read_errors.append(f"{type(exc).__name__}: {exc}")
             sink.append(bytes(kept))
 
         readers = [threading.Thread(target=_reader,
@@ -1024,6 +1042,14 @@ class McpRegistry:
             except Exception:
                 pass
         out = (out_sink[0] if out_sink else b"").decode("utf-8", "replace")
+        if read_errors and not out.strip():
+            err = CompleteError(
+                "قراءة رد خادم MCP اتقطعت (" + read_errors[0][:200] + ") — "
+                "مفيش رد كامل، فمش هعتبر الطلب ناجح. نتيجة الطلب غير مؤكدة "
+                "ولن أعيده تلقائياً.")
+            err.uncertain = True
+            err.evidence = f"mcp {name} {method} read_error={read_errors[0][:200]}"
+            raise err
         if overflow["stdout"]:
             err = CompleteError(
                 f"مخرجات خادم MCP أكبر من الحد ({MCP_MAX_OUTPUT_BYTES} بايت) "

@@ -118,7 +118,9 @@ class AgentFrameTests(unittest.TestCase):
                                     kind="handoff")
                 seen.clear()
                 agent.chat("كمّل", frame_id=fid)
-                system = seen[-1][0]["content"]
+                # الإطار بيتحط في رسالة النظام الديناميكية، مش الأولى.
+                system = "\n".join(str(m.get("content", ""))
+                                   for m in seen[-1] if m.get("role") == "system")
                 self.assertIn("إطار مهمة مشترك", system)
                 self.assertIn("احسب ٢+٢", system)
                 self.assertIn("خلّص الحساب", system)
@@ -212,7 +214,9 @@ class FrameRouteTests(unittest.TestCase):
                                 {"message": "كمّل", "frame_id": fid},
                                 token=self.token)
         self.assertEqual(status, 200, data)
-        system = self.seen[-1][0]["content"]
+        # الإطار في رسالة النظام الديناميكية، مش الأولى.
+        system = "\n".join(str(m.get("content", ""))
+                           for m in self.seen[-1] if m.get("role") == "system")
         self.assertIn("إطار مهمة مشترك", system)
         self.assertIn("جبت المقال", system)
         status, data = self.req("GET", "/api/frames", token=self.token)

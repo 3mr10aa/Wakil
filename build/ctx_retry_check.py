@@ -4,6 +4,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+# كونسول ويندوز بيستخدم charmap، وطباعة نص عربي بترمي UnicodeEncodeError
+# (فشلت الخطوة في CI بسببها). الترميز لازم UTF-8 قبل أي طباعة.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8")
+    except Exception:                                # noqa: BLE001
+        pass
 import tempfile
 from agent.engine_local import EngineServer, EnginePaths
 

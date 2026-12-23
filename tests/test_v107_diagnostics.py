@@ -86,7 +86,10 @@ class FailureRecordTests(unittest.TestCase):
             self.assertEqual(failure["kind"], "provider_connection")
             self.assertEqual(failure["status"], 0)
             # 0.0.1: one Arabic sentence that points at the app's own repair.
-        self.assertIn("محرك", out["reply"])
+            # 0.0.4: باسم المزوّد وعنوانه ونوع الفشل، ومن غير أي اسم محرك ثابت.
+            self.assertIn("127.0.0.1:1", out["reply"])
+            self.assertIn("رفض الاتصال", out["reply"])
+            self.assertNotIn("Ollama", out["reply"])
 
     def test_secrets_never_reach_the_log(self):
         class Leaky(Always400):

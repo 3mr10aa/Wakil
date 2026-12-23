@@ -81,17 +81,21 @@ class Router:
         self.last_used: str = ""
         self._lock = threading.RLock()
         self._stats_path = None
+        self._stats_error = ""
         try:
             from pathlib import Path as _P
             self._stats_path = _P(cfg.data_dir) / "provider-stats.json"
-        except Exception:
-            pass
+        except Exception as exc:
+            # إحصائيات المزوّدين اختيارية، بس غيابها مش صمت: السبب بيتسجّل
+            # وبيبان في لقطة التوجيه.
+            self._stats_error = f"{type(exc).__name__}: {exc}"
         self._stats: dict = {}
         if self._stats_path and self._stats_path.exists():
             try:
                 self._stats = json.loads(self._stats_path.read_text(encoding="utf-8"))
-            except Exception:
+            except Exception as exc:
                 self._stats = {}
+                self._stats_error = f"قراءة {self._stats_path}: {type(exc).__name__}: {exc}"
         self._no_tools: set[str] = set()
         self._health: dict[str, dict] = {
             p.name: {"failures": 0, "cooldown_until": 0.0,
@@ -599,10 +603,14 @@ def _router_provider_score(self, pr) -> float:
 
 
 def _router_stats_snapshot(self) -> dict:
-    return {name: {**st, "reliability": round(st["ok"] / st["calls"], 3)
+    snap = {name: {**st, "reliability": round(st["ok"] / st["calls"], 3)
                    if st.get("calls") else None,
                    "latency_ema_s": round(st.get("latency_ema", 0), 3)}
             for name, st in self._stats.items()}
+    if getattr(self, "_stats_error", ""):
+        # مش بنخبي السبب: اللي بيقرا اللقطة يعرف إن الأرقام ناقصة وليه.
+        snap["_stats_error"] = self._stats_error
+    return snap
 
 
 def _post_headers(url: str, payload: dict, headers: dict, timeout: float) -> dict:
