@@ -633,7 +633,12 @@ def _router_chat_tools_one(self, pr, messages, tools, model):
     if kind == "embedded":
         # نفس الشكل الداخلي رايح وجاي: {content, tool_calls}. التحويل للبرومبت
         # بيحصل جوّه المحرك، والتحليل بيرجّع الشكل الداخلي — ما بيتسربش حاجة.
-        return self._embedded().chat(messages, tools)
+        out = self._embedded().chat(messages, tools)
+        # أرقام المحرك لازم تتسجل على المسار ده كمان: الشات بيمشي على
+        # chat_tools مش على chat، فكانت usage/timings بترجع فاضية.
+        self.last_usage = out.get("usage") or {}
+        self.last_timings = out.get("timings") or {}
+        return out
     key = self.cfg.provider_key(pr)
     if kind == "anthropic":
         system, msgs, anth_tools = to_anthropic(messages, tools)

@@ -140,9 +140,13 @@ try {
 # ── ٤) رسالة واحدة ورد، بزمن حقيقي (أول رسالة بتشغّل المحرك) ─────────────
 function Ask([string]$text) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
+    # UTF-8 صريح: Invoke-RestMethod في PowerShell 5.1 بيبعت الـbody بترميز
+    # Latin-1، فالنص العربي كان يوصل للموديل «؟؟؟؟» والرد يبقى بلا معنى.
+    $json = @{ message = $text } | ConvertTo-Json -Compress
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
     $r = Invoke-RestMethod -Uri "$Base/api/chat" -Method Post `
-        -ContentType 'application/json' `
-        -Body (@{ message = $text } | ConvertTo-Json) -WebSession $session -TimeoutSec $ChatTimeoutSec
+        -ContentType 'application/json; charset=utf-8' `
+        -Body $bytes -WebSession $session -TimeoutSec $ChatTimeoutSec
     $sw.Stop()
     return @{ reply = $r.reply; seconds = [math]::Round($sw.Elapsed.TotalSeconds, 1); raw = $r }
 }
