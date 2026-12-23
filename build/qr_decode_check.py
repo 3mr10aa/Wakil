@@ -17,7 +17,8 @@ import numpy as np
 import qrcode
 import zxingcpp
 
-sys.path.insert(0, "/workspace/wakil/wakil-0.0.4")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 from agent.qr import pair_uri, svg_for  # noqa: E402
 
 uri = pair_uri("192.168.1.10:8765", "917935")
