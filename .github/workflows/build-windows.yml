@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 12
+# build-rev: 13
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -197,8 +197,11 @@ jobs:
       # وفي الملف، وأي سر بيتشال قبل الكتابة.
       - name: Ops log self-check
         if: success()
-        shell: pwsh
-        run: pwsh -NoProfile -File ./build/ops_check.py
+        shell: powershell
+        run: |
+          $py = '.build\python\python.exe'
+          & $py build\ops_check.py
+          if ($LASTEXITCODE -ne 0) { Write-Host 'ops_check FAILED'; exit 1 }
 
       # ممنوع أي نافذة أوامر: نعدّ العمليات اللي أبوها Wakil.exe.
       - name: No visible shell children
