@@ -62,8 +62,16 @@ try {
     if (-not $py) { Fail ("Get-PythonRuntime ما رجّعتش مسار python.exe. اللي رجع: " + ($pyOut -join ' | ')) }
 
     Write-Step 'تثبيت الاعتماديات وأدوات البناء'
-    Install-Packages -RuntimePython $py -Requirements (Join-Path $Root 'requirements.txt') `
-        -Extra @('pyinstaller>=6.0,<7')
+    # setuptools + wheel الأول: pywebview بيسحب proxy_tools من sdist، والبناء
+    # من المصدر محتاج build backend في البيئة نفسها.
+    Invoke-Exe -FilePath $py -Arguments @('-m', 'pip', 'install',
+        '--disable-pip-version-check', '--no-warn-script-location',
+        'setuptools', 'wheel') -What 'أدوات البناء (setuptools + wheel)' | Out-Null
+    Invoke-Exe -FilePath $py -Arguments @('-m', 'pip', 'install',
+        '--disable-pip-version-check', '--no-warn-script-location',
+        '--no-build-isolation', '-r', (Join-Path $Root 'requirements.txt'),
+        'pyinstaller>=6.0,<7') -What 'تثبيت الاعتماديات' | Out-Null
+    Invoke-Exe -FilePath $py -Arguments @('-m', 'PyInstaller', '--version') -What 'تشغيل PyInstaller' | Out-Null
     Write-Ok 'الاعتماديات جاهزة'
 
     Write-Step 'بناء Wakil.exe واحد'

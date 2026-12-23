@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 10
+# build-rev: 11
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -183,9 +183,15 @@ jobs:
           Write-Host ("skills_unpacked: " + $skills)
           $cfg = Test-Path -LiteralPath (Join-Path $dir 'config.toml')
           Write-Host ("config_unpacked: " + $cfg)
-          $v = & $srv --version 2>&1 | Out-String
-          Write-Host ("llama_server_version_ok: " + ($LASTEXITCODE -eq 0))
+          # stderr من أمر أصلي مش خطأ هنا: llama-server بيكتب نسخته على stderr،
+          # و$ErrorActionPreference='Stop' كان بيحوّل ده لفشل.
+          $ErrorActionPreference = 'Continue'
+          $v = (& $srv --version 2>&1 | Out-String)
+          $code = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          Write-Host ("llama_server_version_exit: " + $code)
           Write-Host ("llama_server_version_line: " + (($v -split "`n")[0].Trim()))
+          if ($v -notmatch 'version:') { Write-Host 'llama-server did not print a version'; exit 1 }
 
       - name: Upload Wakil.exe
         if: success()
