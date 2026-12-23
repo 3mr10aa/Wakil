@@ -197,7 +197,9 @@ def plan(layout: dict, hw: dict, *, ctx_want: int | None = None) -> Plan:
     """أفضل توزيع ممكن، وبعده سلّم تراجع جاهز لو الذاكرة ضربت."""
     meta = layout.get("meta") or {}
     model_ctx = int(meta.get("context_length") or 4096)
-    ctx0 = min(int(ctx_want or 4096), model_ctx)
+    # 4096 كان صغير: برومبت النظام + وصف الأدوات بيعدّي ١٠ آلاف توكن،
+    # والمحرك كان بيرد exceed_context_size_error.
+    ctx0 = min(int(ctx_want or 8192), model_ctx)
     blocks = int(layout.get("block_count") or 0)
     ladder: list[tuple[str, int, int, str]] = [
         ("كامل", blocks, ctx0, "f16"),

@@ -405,6 +405,19 @@ class EngineServer:
             out.append(r)
         return out
 
+    #: سياق أكبر لما الطلب يعدّي اللي عندنا (بيتظبط من الرد نفسه)
+    ctx_override: int = 0
+
+    def _needed_ctx(self, body: str) -> int:
+        """السياق المطلوب من رد المحرك نفسه: n_prompt_tokens."""
+        import re as _re
+        m = _re.search(r'"n_prompt_tokens"\s*:\s*(\d+)', body or "")
+        if not m:
+            m = _re.search(r'request \((\d+) tokens\)', body or "")
+        if not m:
+            return 0
+        return int(m.group(1)) + 256
+
     def start(self) -> str:
         with self._lock:
             if self.proc and self.proc.poll() is None:
@@ -422,6 +435,10 @@ class EngineServer:
             except Exception:                      # noqa: BLE001
                 pass
             tried: list[str] = []
+            if self.ctx_override:
+                # الطلب اللي فشل كان أطول من السياق: نكبر ونعيد المحاولة.
+                rungs = [dict(rungs[0], ctx=int(self.ctx_override),
+                              rung=f"سياق {int(self.ctx_override)}")] + rungs[1:]
             for rung in rungs:
                 try:
                     return self._start_one(binary, model, rung, tried)
@@ -564,7 +581,19 @@ class EngineServer:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", "ignore")[:300] if exc.fp else ""
+            detail = exc.read().decode("utf-8", "ignore")[:600] if exc.fp else ""
+            need = self._needed_ctx(detail)
+            if exc.code == 400 and need and need > int(self.ctx_override or 0):
+                # العيب اللي اتقفل (2026-12-23): برومبت النظام + وصف الأدوات
+                # بيعدّي ١٠ آلاف توكن، والسياق كان ٤٠٩٦، فالمحرك يرد
+                # exceed_context_size_error والرد يبان كأنه «مش شغال».
+                # هنا بنكبر السياق للرقم اللي المحرك نفسه قاله ونعيد مرة.
+                self.ctx_override = min(need, int(getattr(self, "max_ctx", 32768)))
+                self._log(f"طلب أطول من السياق: بكبّر إلى {self.ctx_override} وأعيد")
+                self.stop()
+                self.start()
+                return self.chat(messages, tools, max_tokens=max_tokens,
+                                 timeout=timeout)
             raise EngineUnavailable(f"المحرك رفض الطلب: HTTP {exc.code} {detail}") from exc
         except Exception as exc:
             raise EngineUnavailable(f"مفيش رد من المحرك على 127.0.0.1:{self.port}: {exc}") from exc
