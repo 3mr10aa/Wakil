@@ -592,7 +592,10 @@ class EngineServer:
                 # exceed_context_size_error والرد يبان كأنه «مش شغال».
                 # هنا بنكبر السياق للرقم اللي المحرك نفسه قاله ونعيد مرة.
                 self.ctx_override = min(need, int(getattr(self, "max_ctx", 32768)))
-                self._log(f"طلب أطول من السياق: بكبّر إلى {self.ctx_override} وأعيد")
+                # `_log` ليست دالة — هي list (سطر 365). النداء عليها كان
+                # بيرمي 'list' object is not callable ويحوّل الرد لـ«مش شغال».
+                self._log.append(f"طلب أطول من السياق: بكبّر إلى {self.ctx_override} وأعيد")
+                del self._log[:-200]
                 self.stop()
                 self.start()
                 return self.chat(messages, tools, max_tokens=max_tokens,
