@@ -285,7 +285,10 @@ class Router:
         try:
             kind = (getattr(pr, "kind", "openai") or "openai").lower()
             if kind == "embedded":
-                return self._embedded().chat(messages).get("content", "")
+                out = self._embedded().chat(messages)
+                self.last_usage = out.get("usage") or {}
+                self.last_timings = out.get("timings") or {}
+                return out.get("content", "")
             if self.transport is not None:
                 return self.transport(pr, messages, False)
             data = _post(f"{pr.base_url}/chat/completions",

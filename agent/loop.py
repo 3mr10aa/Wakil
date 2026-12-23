@@ -471,6 +471,7 @@ class Agent:
                     "failure": {"kind": "model_missing", "model": gate,
                                 "detail": f"local model {gate} is not installed"},
                     "provider": self.router.last_used or "ollama",
+                    "usage": getattr(self.router, "last_usage", {}) or {},
                     "conversation_id": cid}
 
         # ---- السُّلَّم: من يردّ؟ --------------------------------------
@@ -572,6 +573,7 @@ class Agent:
                 self.memory.add_message("assistant", msg)
                 return {"reply": msg, "trace": trace, "failure": failure,
                         "provider": self.router.last_used,
+                        "usage": getattr(self.router, "last_usage", {}) or {},
                         "route": dec.as_result(target=self.router.last_used)}
             action = None
             native_call = native_calls[0] if native_calls else None
@@ -650,6 +652,7 @@ class Agent:
                         self._emit({"type": "final", "reply": final})
                         return {"reply": final, "trace": trace,
                                 "provider": self.router.last_used,
+                        "usage": getattr(self.router, "last_usage", {}) or {},
                                 "route": dec.as_result(target=self.router.last_used),
                                 "conversation_id": cid,
                                 "finished_on_tool_result": True}
@@ -685,6 +688,7 @@ class Agent:
                 return {"reply": reply, "trace": trace,
                         "recall": self.memory.recall_state(),
                         "provider": self.router.last_used,
+                        "usage": getattr(self.router, "last_usage", {}) or {},
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid}
             if "ask" in action:
@@ -721,6 +725,7 @@ class Agent:
                 return {"reply": q, "trace": trace, "question": True,
                         "question_kind": kind,
                         "provider": self.router.last_used,
+                        "usage": getattr(self.router, "last_usage", {}) or {},
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid}
 
@@ -845,6 +850,7 @@ class Agent:
                             "tool": tool, "reply": msg})
                 return {"reply": msg, "trace": trace, "pending_approval": approval_id,
                         "provider": self.router.last_used,
+                        "usage": getattr(self.router, "last_usage", {}) or {},
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid}
 
@@ -867,6 +873,7 @@ class Agent:
                 self._emit({"type": "final", "reply": final})
                 return {"reply": final, "trace": trace,
                         "provider": self.router.last_used,
+                        "usage": getattr(self.router, "last_usage", {}) or {},
                         "route": dec.as_result(target=self.router.last_used),
                         "conversation_id": cid,
                         "finished_on_tool_result": True}

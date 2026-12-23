@@ -608,7 +608,11 @@ class EngineServer:
         except (KeyError, IndexError, TypeError) as exc:
             raise EngineUnavailable(f"رد غير متوقع من المحرك: {str(data)[:200]}") from exc
         return {"content": msg.get("content") or "",
-                "tool_calls": msg.get("tool_calls") or []}
+                "tool_calls": msg.get("tool_calls") or [],
+                # أرقام المحرك نفسه: prompt_tokens و completion_tokens.
+                # من غيرها أي كلام عن «توفير التوكن» يبقى تقدير، مش قياس.
+                "usage": data.get("usage") or {},
+                "timings": data.get("timings") or {}}
 
 
 def selfcheck(paths: EnginePaths, *, prompt: str = "اكتب جملة واحدة قصيرة.",
