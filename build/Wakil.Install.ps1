@@ -241,14 +241,17 @@ function Get-PythonRuntime {
         $zip = $EmbedZipPath
         if (-not $zip) {
             $zip = Join-Path $Cache "python-$Version-embed-amd64.zip"
+            # | Out-Null مقصود: Invoke-Download بترجّع مسار الملف، ولو رجع في
+            # الـpipeline هنا بتتحوّل نتيجة الدالة كلها لمصفوفة، و$py في
+            # Build-Wakil.ps1 بيبقى مصفوفة مش سترينج، وInstall-Packages بترفضها.
             Invoke-Download -Uri "https://www.python.org/ftp/python/$Version/python-$Version-embed-amd64.zip" `
-                -OutFile $zip -What 'تنزيل بايثون (حزمة embed)'
+                -OutFile $zip -What 'تنزيل بايثون (حزمة embed)' | Out-Null
         }
         Expand-EmbeddablePython -Zip $zip -Runtime $Runtime | Out-Null
 
         $getpip = Join-Path $Cache 'get-pip.py'
         if (-not (Test-Path -LiteralPath $getpip)) {
-            Invoke-Download -Uri 'https://bootstrap.pypa.io/get-pip.py' -OutFile $getpip -What 'تنزيل get-pip.py'
+            Invoke-Download -Uri 'https://bootstrap.pypa.io/get-pip.py' -OutFile $getpip -What 'تنزيل get-pip.py' | Out-Null
         }
         Invoke-Exe -FilePath $python -Arguments @($getpip, '--no-warn-script-location') -What 'تثبيت pip'
         $ok = Test-PipWorks -RuntimePython $python
@@ -268,7 +271,7 @@ function Get-PythonRuntime {
         if (-not $nupkg) {
             $nupkg = Join-Path $Cache "python-$Version-nuget.zip"
             Invoke-Download -Uri "https://www.nuget.org/api/v2/package/python/$Version" `
-                -OutFile $nupkg -What 'تنزيل بايثون (حزمة nuget)'
+                -OutFile $nupkg -What 'تنزيل بايثون (حزمة nuget)' | Out-Null
         }
         $tmp = Join-Path $Cache 'nuget-extract'
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
@@ -355,7 +358,7 @@ function Install-Engine {
         if (-not (Test-Path -LiteralPath $zip)) {
             Write-Warn2 'بننزّل محرك الموديلات (~١.٨ جيجا، مرة واحدة بس) — ممكن ياخد وقت'
             try {
-                Invoke-DownloadResumable -Uri $Url -OutFile $zip -What 'تنزيل محرك الموديلات'
+                Invoke-DownloadResumable -Uri $Url -OutFile $zip -What 'تنزيل محرك الموديلات' | Out-Null
             } catch {
                 Write-Warn2 ("المحرك ما اتنزّلش: " + $_.Exception.Message)
                 Write-Warn2 'التطبيق هيتثبّت عادي، بس المحادثة المحلية مش هتشتغل لحد ما المحرك ينزل.'
@@ -504,7 +507,7 @@ function Install-Tunnel {
         if (-not $Cache) { $Cache = $InstallDir }
         $tmp = Join-Path $Cache 'cloudflared-windows-amd64.exe'
         try {
-            Invoke-Download -Uri $Url -OutFile $tmp -What 'تنزيل عميل النفق'
+            Invoke-Download -Uri $Url -OutFile $tmp -What 'تنزيل عميل النفق' | Out-Null
         } catch {
             Write-Warn2 ("عميل النفق ما اتنزّلش: " + $_.Exception.Message)
             Write-Warn2 'التطبيق هيتثبّت عادي، بس الوصول من بره مش هيتاح لحد ما ينزل.'

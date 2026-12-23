@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 6
+# build-rev: 7
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج artifact.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -31,6 +31,23 @@ jobs:
         # without a BOM and fails to parse them.
         shell: pwsh
         run: pwsh -NoProfile -File ./build/ci-build.ps1
+
+      # عيب اتصلح: Invoke-Download بترجّع مسار الملف، فكانت Get-PythonRuntime
+      # بترجّع مصفوفة مش سترينج، وInstall-Packages كانت بترفضها. الفحص ده
+      # بيمشي على مسار التنزيل الحقيقي (مجلد جديد من غير .ready) ويفشل لو
+      # رجعت أكتر من عنصر.
+      - name: Regression test (Get-PythonRuntime returns one string)
+        if: success()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . .\build\Wakil.Install.ps1
+          Initialize-InstallLog -Path (Join-Path (Get-Location) 'install-log.txt')
+          $out = @(Get-PythonRuntime -Runtime '.build\python-rt' -Version '3.12.8' -Cache '.build')
+          Write-Host ("returned_items: " + $out.Count)
+          if ($out.Count -ne 1) { Write-Host 'FAILED: Get-PythonRuntime returned more than one item'; exit 1 }
+          if ("$($out[0])" -notlike '*python.exe') { Write-Host 'FAILED: not a python.exe path'; exit 1 }
+          Write-Host 'Get-PythonRuntime OK'
 
       - name: Size and SHA-256
         if: always()
@@ -64,7 +81,32 @@ jobs:
           $zip = 'dist\Wakil-0.0.4-win64.zip'
           if (Test-Path -LiteralPath 'dist') { Remove-Item -LiteralPath 'dist' -Recurse -Force }
           New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
-          Compress-Archive -Path 'pkg\*' -DestinationPath $zip -CompressionLevel Optimal -Force
+          # zipfile مش Compress-Archive: أداة ويندوز بتكتب \ كفاصل مسارات،
+          # وده مش معيار ZIP وبيطلّع ملفات بأسماء غلط على لينكس/ماك.
+          $py = '.build\python\python.exe'
+          $script = @'
+          import os, sys, zipfile
+          root, out = sys.argv[1], sys.argv[2]
+          names = []
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+              for base, dirs, files in os.walk(root):
+                  dirs.sort(); files.sort()
+                  for name in files:
+                      full = os.path.join(base, name)
+                      rel = os.path.relpath(full, root).replace(os.sep, "/")
+                      z.write(full, rel)
+                      names.append(rel)
+          bad = [n for n in names if chr(92) in n]
+          print("zip_entries=%d" % len(names))
+          print("zip_backslash_entries=%d" % len(bad))
+          sys.exit(3 if bad else 0)
+          '@
+          Set-Content -LiteralPath 'build_zip.py' -Value $script -Encoding UTF8
+          & $py build_zip.py 'pkg' $zip
+          if ($LASTEXITCODE -ne 0) { Write-Host 'zip FAILED (bad entry names)'; exit 1 }
+          # فحص تاني: نقرا الـzip تاني ونتأكد إن كل الأسماء فيها / مش \
+          & $py -c "import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);bad=[n for n in z.namelist() if chr(92) in n];print('readback_backslash_entries=%d' % len(bad));sys.exit(1 if bad else 0)" $zip
+          if ($LASTEXITCODE -ne 0) { Write-Host 'zip readback FAILED'; exit 1 }
           $z = Get-Item -LiteralPath $zip
           Write-Host ("zip_size_bytes=" + $z.Length)
           Write-Host ("zip_sha256=" + (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower())
