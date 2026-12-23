@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 24
+# build-rev: 25
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -18,7 +18,7 @@ jobs:
   build:
     name: Wakil.exe (windows-latest)
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 80
 
     steps:
       - name: Checkout
@@ -291,6 +291,16 @@ jobs:
           Get-Process -Name 'msedge' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
           if ($bad.Count -gt 0) { Write-Host 'visible shell children spawned'; exit 1 }
           Write-Host 'no-shell-children OK'
+
+      # التشغيل الحقيقي: البرنامج يفتح، ينزّل الموديل من جوه نفسه، المحرك
+      # يقوم، ورسالة تتبعت ويرد عليها. لو أي خطوة فشلت، البناء ما بيتسلّمش.
+      - name: E2E (open, download model, engine runs, one reply)
+        if: success()
+        shell: powershell
+        timeout-minutes: 60
+        run: |
+          $env:PYTHONIOENCODING = 'utf-8'
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build\e2e-windows.ps1
 
       - name: Upload Wakil.exe
         if: success()
