@@ -76,8 +76,18 @@ def _ps(script: str, timeout: int = 30) -> str:
     exe = shutil.which("powershell") or shutil.which("pwsh")
     if platform.system() != "Windows" or not exe:
         raise CompleteError("أدوات التحكم بالكمبيوتر تحتاج ويندوز فعلياً؛ غير متاحة على هذا النظام.")
+    # من غير CREATE_NO_WINDOW كل نداء بيفتح نافذة PowerShell على شاشته
+    # (أمرو شافها في التاسك مانجر، 2026-12-23). مفيش نافذة، ومفيش وميض.
+    _flags = 0
+    _startup = None
+    if os.name == "nt":
+        _flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        _startup = subprocess.STARTUPINFO()
+        _startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        _startup.wShowWindow = 0  # SW_HIDE
     p = subprocess.run([exe, "-NoProfile", "-Command", script],
-                       capture_output=True, text=True, timeout=timeout)
+                       capture_output=True, text=True, timeout=timeout,
+                       creationflags=_flags, startupinfo=_startup)
     if p.returncode != 0:
         raise CompleteError((p.stderr or p.stdout)[:400])
     return p.stdout.strip()

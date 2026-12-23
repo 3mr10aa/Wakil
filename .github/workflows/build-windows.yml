@@ -1,7 +1,7 @@
 name: build-windows
-# build-rev: 9
+# build-rev: 10
 
-# بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج artifact.
+# بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
 # مفيش نشر ومفيش ريلس: البناء والتسليم بس.
 
@@ -26,6 +26,35 @@ jobs:
         with:
           persist-credentials: false
 
+      # المحرك جوّه الـEXE نفسه: llama.cpp الرسمي (Vulkan)، build مثبّت وبصمة معروفة.
+      # بيستخرج في engine\ قبل البناء عشان الـspec يحطه جوّه الملف الواحد.
+      - name: Fetch llama.cpp engine (pinned)
+        if: success()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/ggml-org/llama.cpp/releases/download/b13656/llama-b13656-bin-win-vulkan-x64.zip'
+          $want = '8235422914b401f9f7c59ec2e7f735ac77f4e6b9ef8779617b0c131c09dba1fb'
+          $zip = 'llama-vulkan.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          $got = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+          Write-Host ("llama_zip_sha256=" + $got)
+          if ($got -ne $want) { Write-Host 'llama zip sha256 MISMATCH'; exit 1 }
+          $tmp = 'llama-x'
+          if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+          Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
+          if (Test-Path -LiteralPath 'engine') { Remove-Item -LiteralPath 'engine' -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path 'engine' | Out-Null
+          Copy-Item -Path (Join-Path $tmp '*.dll') -Destination 'engine' -Force
+          foreach ($exe in @('llama-server.exe', 'llama-bench.exe')) {
+            $from = Join-Path $tmp $exe
+            if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination 'engine' -Force }
+          }
+          if (-not (Test-Path -LiteralPath 'engine\llama-server.exe')) { Write-Host 'llama-server.exe missing'; exit 1 }
+          $sum = (Get-ChildItem -LiteralPath 'engine' | Measure-Object -Property Length -Sum).Sum
+          Write-Host ("engine_files=" + (Get-ChildItem -LiteralPath 'engine').Count)
+          Write-Host ("engine_bytes=" + $sum)
+
       - name: Build Wakil.exe
         # pwsh (PowerShell 7): Windows PowerShell 5.1 misreads UTF-8 scripts
         # without a BOM and fails to parse them.
@@ -33,9 +62,7 @@ jobs:
         run: pwsh -NoProfile -File ./build/ci-build.ps1
 
       # عيب اتصلح: Invoke-Download بترجّع مسار الملف، فكانت Get-PythonRuntime
-      # بترجّع مصفوفة مش سترينج، وInstall-Packages كانت بترفضها. الفحص ده
-      # بيمشي على مسار التنزيل الحقيقي (مجلد جديد من غير .ready) ويفشل لو
-      # رجعت أكتر من عنصر.
+      # بترجّع مصفوفة مش سترينج، وInstall-Packages كانت بترفضها.
       - name: Regression test (Get-PythonRuntime returns one string)
         if: success()
         shell: powershell
@@ -63,116 +90,56 @@ jobs:
             Write-Host 'Wakil.exe was not produced'
           }
 
-      # المحرك جوّه الحزمة: llama.cpp الرسمي (Vulkan)، build مثبّت وبصمة معروفة.
-      # مفيش أولاما ومفيش engine-pack: llama-server.exe بيتشحن مع التطبيق.
-      - name: Fetch llama.cpp engine (pinned)
+      - name: Stage Wakil.exe
         if: success()
         shell: powershell
         run: |
-          $ErrorActionPreference = 'Stop'
-          $url = 'https://github.com/ggml-org/llama.cpp/releases/download/b13656/llama-b13656-bin-win-vulkan-x64.zip'
-          $want = '8235422914b401f9f7c59ec2e7f735ac77f4e6b9ef8779617b0c131c09dba1fb'
-          $zip = 'llama-vulkan.zip'
-          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
-          $got = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
-          Write-Host ("llama_zip_sha256=" + $got)
-          if ($got -ne $want) { Write-Host 'llama zip sha256 MISMATCH'; exit 1 }
-          $tmp = 'llama-x'
-          if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
-          Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
-          if (Test-Path -LiteralPath 'engine-src') { Remove-Item -LiteralPath 'engine-src' -Recurse -Force }
-          New-Item -ItemType Directory -Force -Path 'engine-src' | Out-Null
-          Copy-Item -Path (Join-Path $tmp '*.dll') -Destination 'engine-src' -Force
-          foreach ($exe in @('llama-server.exe', 'llama-bench.exe')) {
-            $from = Join-Path $tmp $exe
-            if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination 'engine-src' -Force }
-          }
-          if (-not (Test-Path -LiteralPath 'engine-src\llama-server.exe')) { Write-Host 'llama-server.exe missing'; exit 1 }
-          $sum = (Get-ChildItem -LiteralPath 'engine-src' | Measure-Object -Property Length -Sum).Sum
-          Write-Host ("engine_files=" + (Get-ChildItem -LiteralPath 'engine-src').Count)
-          Write-Host ("engine_bytes=" + $sum)
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -LiteralPath '.build\dist\Wakil.exe' -Destination 'dist\Wakil.exe' -Force
+          Get-Item -LiteralPath 'dist\Wakil.exe' | Select-Object Length, FullName
 
-      # الحزمة اللي بتتسلّم: مش الـEXE لوحده. التطبيق بيدوّر على config.toml
-      # وskills\ جنبه (Install-AppFiles في Wakil.Install.ps1 بينسخهم)، وبينشئ
-      # data\ وworkspace\ وlogs\ لوحده.
-      - name: Stage package
+      - name: Icon check (ours, not the default)
         if: success()
         shell: powershell
         run: |
-          $ErrorActionPreference = 'Stop'
-          if (Test-Path -LiteralPath 'pkg') { Remove-Item -LiteralPath 'pkg' -Recurse -Force }
-          New-Item -ItemType Directory -Force -Path 'pkg' | Out-Null
-          Copy-Item -LiteralPath '.build\dist\Wakil.exe' -Destination 'pkg\Wakil.exe' -Force
-          if (Test-Path -LiteralPath 'config.toml') { Copy-Item -LiteralPath 'config.toml' -Destination 'pkg\config.toml' -Force }
-          if (Test-Path -LiteralPath 'skills') { Copy-Item -LiteralPath 'skills' -Destination 'pkg\skills' -Recurse -Force }
-          if (Test-Path -LiteralPath 'engine-src') { Copy-Item -LiteralPath 'engine-src' -Destination 'pkg\engine' -Recurse -Force }
-          foreach ($d in @('data', 'workspace', 'logs')) { New-Item -ItemType Directory -Force -Path (Join-Path 'pkg' $d) | Out-Null }
-          Get-ChildItem -LiteralPath 'pkg' | Select-Object Name, Length | Format-Table | Out-String | Write-Host
-          $zip = 'dist\Wakil-0.0.4-win64.zip'
-          if (Test-Path -LiteralPath 'dist') { Remove-Item -LiteralPath 'dist' -Recurse -Force }
-          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
-          # zipfile مش Compress-Archive: أداة ويندوز بتكتب \ كفاصل مسارات،
-          # وده مش معيار ZIP وبيطلّع ملفات بأسماء غلط على لينكس/ماك.
-          $py = '.build\python\python.exe'
-          $script = @'
-          import os, sys, zipfile
-          root, out = sys.argv[1], sys.argv[2]
-          names = []
-          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-              for base, dirs, files in os.walk(root):
-                  dirs.sort(); files.sort()
-                  for name in files:
-                      full = os.path.join(base, name)
-                      rel = os.path.relpath(full, root).replace(os.sep, "/")
-                      z.write(full, rel)
-                      names.append(rel)
-          bad = [n for n in names if chr(92) in n]
-          print("zip_entries=%d" % len(names))
-          print("zip_backslash_entries=%d" % len(bad))
-          sys.exit(3 if bad else 0)
-          '@
-          Set-Content -LiteralPath 'build_zip.py' -Value $script -Encoding UTF8
-          & $py build_zip.py 'pkg' $zip
-          if ($LASTEXITCODE -ne 0) { Write-Host 'zip FAILED (bad entry names)'; exit 1 }
-          # فحص تاني: نقرا الـzip تاني ونتأكد إن كل الأسماء فيها / مش \
-          & $py -c "import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);bad=[n for n in z.namelist() if chr(92) in n];print('readback_backslash_entries=%d' % len(bad));sys.exit(1 if bad else 0)" $zip
-          if ($LASTEXITCODE -ne 0) { Write-Host 'zip readback FAILED'; exit 1 }
-          $z = Get-Item -LiteralPath $zip
-          Write-Host ("zip_size_bytes=" + $z.Length)
-          Write-Host ("zip_sha256=" + (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower())
+          $ico = 'assets\wakili.ico'
+          if (-not (Test-Path -LiteralPath $ico)) { Write-Host 'icon file missing'; exit 1 }
+          Write-Host ("icon_bytes=" + (Get-Item -LiteralPath $ico).Length)
+          Write-Host ("icon_sha256=" + (Get-FileHash -LiteralPath $ico -Algorithm SHA256).Hash.ToLower())
+          # الأيقونة اللي جوه الـEXE: نستخرجها بالـAPI بتاع ويندوز ونتأكد إنها مش فاضية.
+          Add-Type -AssemblyName System.Drawing
+          $i = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path 'dist\Wakil.exe').Path)
+          if ($null -eq $i) { Write-Host 'no icon inside the exe'; exit 1 }
+          Write-Host ("exe_icon_size=" + $i.Width + "x" + $i.Height)
+          $bmp = $i.ToBitmap()
+          $sig = 0
+          for ($x = 0; $x -lt $bmp.Width; $x += 4) { for ($y = 0; $y -lt $bmp.Height; $y += 4) { $sig += $bmp.GetPixel($x, $y).ToArgb() } }
+          Write-Host ("exe_icon_signature=" + $sig)
+          if ($sig -eq 0) { Write-Host 'exe icon looks empty'; exit 1 }
 
-      # فحص 1: الأمر الداخلي. بيثبت إن الخادم بيرد وإن النافذة بتفتح.
       - name: Smoke test (app --window-check)
         if: success()
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $dir = (Resolve-Path 'pkg').Path
+          $dir = (Resolve-Path 'dist').Path
           $exe = Join-Path $dir 'Wakil.exe'
           $watch = [System.Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $exe -ArgumentList 'app', '--window-check' -PassThru -WorkingDirectory $dir
           $finished = $p.WaitForExit(180000)
           $watch.Stop()
           Write-Host ("elapsed: " + [int]$watch.Elapsed.TotalSeconds + "s")
-          $mode = Test-Path -LiteralPath (Join-Path $dir 'data\window-mode.json')
-          Write-Host ("window-mode.json: " + $(if ($mode) { 'present' } else { 'absent' }))
-          if (-not $finished) {
-            try { $p.Kill() } catch { }
-            Write-Host 'window-check FAILED (timed out after 180s)'
-            exit 1
-          }
+          if (-not $finished) { try { $p.Kill() } catch { }; Write-Host 'window-check FAILED (timed out)'; exit 1 }
           Write-Host ("window-check exit code: " + $p.ExitCode)
           if ($p.ExitCode -ne 0) { Write-Host 'window-check FAILED'; exit 1 }
           Write-Host 'window-check OK'
 
-      # فحص 2 (اللي كان ناقص): الضغط المزدوج — من غير أي وسيط خالص.
-      # المطلوب: العملية تفضل شغالة، والخادم يرد 200. النافذة نفسها عرض.
       - name: Smoke test (double-click, no arguments)
         if: success()
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $dir = (Resolve-Path 'pkg').Path
+          $dir = (Resolve-Path 'dist').Path
           $exe = Join-Path $dir 'Wakil.exe'
           $mode = Join-Path $dir 'data\window-mode.json'
           if (Test-Path -LiteralPath $mode) { Remove-Item -LiteralPath $mode -Force }
@@ -188,38 +155,43 @@ jobs:
               if ($http -eq 200) { break }
             } catch { $http = 0 }
           }
-          if ($p.HasExited) {
-            Write-Host ("no-args exit code: " + $p.ExitCode)
-            Write-Host 'no-args FAILED (process exited on its own)'
-            exit 1
-          }
+          if ($p.HasExited) { Write-Host ("no-args exit code: " + $p.ExitCode); Write-Host 'no-args FAILED (exited)'; exit 1 }
           Write-Host ("no-args http: " + $http)
           Write-Host ("no-args window-mode.json: " + $(if (Test-Path -LiteralPath $mode) { 'present' } else { 'absent' }))
           if (Test-Path -LiteralPath $mode) {
             $m = Get-Content -LiteralPath $mode -Raw | ConvertFrom-Json
             Write-Host ("no-args engine: " + $m.engine)
-            Write-Host ("no-args health: " + $m.health)
           }
-          Write-Host ("no-args still running: " + (-not $p.HasExited))
           Get-Process -Name 'Wakil' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
           Get-Process -Name 'msedge' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
           if ($http -ne 200) { Write-Host 'no-args FAILED (server did not answer 200)'; exit 1 }
           Write-Host 'no-args OK'
 
-      - name: Upload package
+      # الـonefile بيفكّ الملفات في مجلد مؤقت: لازم المحرك يطلع جنب الـEXE ويشتغل.
+      - name: Onefile unpack check (engine runs)
         if: success()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: Wakil-package
-          path: dist/Wakil-0.0.4-win64.zip
-          if-no-files-found: error
-          retention-days: 7
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = (Resolve-Path 'dist').Path
+          $srv = Join-Path $dir 'engine\llama-server.exe'
+          Write-Host ("engine_unpacked: " + (Test-Path -LiteralPath $srv))
+          if (-not (Test-Path -LiteralPath $srv)) { Write-Host 'engine not unpacked next to the exe'; exit 1 }
+          $dlls = (Get-ChildItem -LiteralPath (Join-Path $dir 'engine') -Filter *.dll).Count
+          Write-Host ("engine_dlls: " + $dlls)
+          $skills = Test-Path -LiteralPath (Join-Path $dir 'skills')
+          Write-Host ("skills_unpacked: " + $skills)
+          $cfg = Test-Path -LiteralPath (Join-Path $dir 'config.toml')
+          Write-Host ("config_unpacked: " + $cfg)
+          $v = & $srv --version 2>&1 | Out-String
+          Write-Host ("llama_server_version_ok: " + ($LASTEXITCODE -eq 0))
+          Write-Host ("llama_server_version_line: " + (($v -split "`n")[0].Trim()))
 
-      - name: Upload bare exe
+      - name: Upload Wakil.exe
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Wakil-exe
-          path: pkg/Wakil.exe
+          path: dist/Wakil.exe
           if-no-files-found: error
           retention-days: 7

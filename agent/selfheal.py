@@ -83,46 +83,14 @@ def check_all(cfg, root: Path) -> list[dict]:
         fix="config_repair", fix_label_ar="صلّح الإعدادات", auto=True,
         severity=BAD))
 
-    # ---- engine
-    from .engine import Engine
-    engine = Engine(root,
-                    models=(Path(cfg.models_dir) if getattr(cfg, "models_dir", "") else None),
-                    binary_path=(Path(cfg.engine_path) if getattr(cfg, "engine_path", "") else None))
-    status = engine.status()
-    binary = status.get("binary") or ""
-    answering = bool(status.get("running"))
-    if not binary:
-        from .engine_pack import describe_search, find_pack
-        pack = find_pack(cfg)
-        if pack["found"]:
-            from .engine_pack import verify_pack
-            check = verify_pack(pack["path"])
-            if not check.get("ok"):
-                items.append(_item("engine", False, "محرك الموديلات",
-                                   check["message"] + " جرّب تنزّل الحزمة تاني، "
-                                   "أو نزّل المحرك من الزرار.",
-                                   fix="engine_fetch", fix_label_ar="نزّل المحرك",
-                                   severity=BAD))
-                pack = {**pack, "found": False}
-            items.append(_item("engine", False, "محرك الموديلات",
-                               "محرك الموديلات مش متثبّت، وفيه حزمة عندك في "
-                               f"{pack['path']} — أركّبها؟",
-                               fix="engine_pack", fix_label_ar="ركّب من الحزمة",
-                               severity=WARN))
-        else:
-            items.append(_item("engine", False, "محرك الموديلات",
-                               "محرك الموديلات مش متثبّت، ومفيش حزمة. "
-                               + describe_search(pack),
-                               fix="engine_fetch", fix_label_ar="نزّل المحرك",
-                               severity=BAD))
-    elif not answering:
-        items.append(_item("engine", False, "محرك الموديلات",
-                           f"المحرك موجود في {binary} بس مش بيرد — بنجرّب نشغّله.",
-                           fix="engine_start", fix_label_ar="شغّل المحرك", auto=True,
-                           severity=WARN))
+    # ---- engine (مدمج: llama.cpp جوّه الحزمة — مفيش أولاما ومفيش تنزيل)
+    from .engine_local import EnginePaths, available
+    _paths = EnginePaths(Path(root))
+    _ok, _why = available(_paths)
+    if _ok:
+        items.append(_item("engine", True, "محرك الموديلات", _why))
     else:
-        items.append(_item("engine", True, "محرك الموديلات",
-                           f"شغال — الإصدار {status.get('version') or '؟'}"))
+        items.append(_item("engine", False, "محرك الموديلات", _why, severity=WARN))
 
     # ---- models
     from .model_store import inventory, models_dir as mdir, scan

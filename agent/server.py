@@ -1902,20 +1902,12 @@ async function loadModelsSettings(box){
   try{d=await api("/api/settings/models");}
   catch(e){el.innerHTML='<div class="set-row"><div class="tx"><b>الموديلات</b>'
     +"<span>الإعداد ده للمالك بس.</span></div></div>";return;}
-  const packRow = (d.engine && !d.engine.binary)
-    ? '<div class="set-row"><div class="tx"><b>حزمة المحرك</b>'
-      +'<span>لو عندك ملف engine-pack-0.0.1.zip، حدّد مكانه وهنركّبه بدل تنزيل ١.٨ جيجا.</span>'
-      +'</div><div class="field"><input type="text" id="pack-path" dir="ltr" '
-      +'placeholder="اختار ملف الحزمة">'
-      +'<button class="btn small" id="pack-go">ركّب من الحزمة</button>'
-      +'<button class="btn ghost small" id="pack-scan">دوّر عليها</button></div></div>'
-    : '';
+  // المحرك بقى جوّه الحزمة (llama.cpp): مفيش حزمة يتنزّلها ومفيش زرار تنزيل.
+  const packRow = '';
   const engineLine = (d.engine && !d.engine.binary)
-    ? '<div class="set-row"><div class="tx"><b>محرك الموديلات مش على الجهاز</b>'
-      +'<span>مفيش محرك موديلات متثبّت ولا جوّه مجلد البرنامج، فالشات المحلي '
-      +'مش هيشتغل لحد ما ينزل. تنزيله مرة واحدة بحوالي ١.٨ جيجا.</span></div>'
-      +'<div class="field"><button class="btn primary small" id="engine-get">'
-      +'نزّل المحرك</button></div></div>'
+    ? '<div class="set-row"><div class="tx"><b>محرك الموديلات مش مقروء</b>'
+      +'<span>الملف جوّه مجلد البرنامج بس مش اتقرا. إعادة تركيب النسخة بترجّعه — '
+      +'مفيش تنزيل ولا إعداد مطلوب منك.</span></div></div>'
     : '';
   // اللي متثبت فعلاً على الجهاز: من مجلد الموديلات نفسه، فوق الكتالوج.
   const det=d.installed_detail||{models:[],unmapped:[],loose:[],path:d.models_dir||""};
@@ -1944,7 +1936,7 @@ async function loadModelsSettings(box){
       +'<div class="field"><button class="btn primary small" id="dl-default">جرّب تاني</button></div></div>';
   } else {
     banner='<div class="set-row"><div class="tx"><b>الموديل الافتراضي مش متثبّت</b>'
-      +'<span class="kx">'+esc(dflt.name||"")+' — بيتنزّل جوّه النافذة، مش من كونسول</span></div>'
+      +'<span class="kx">'+esc(dflt.name||"")+' — بيتنزّل من جوه النافذة، من غير أي أوامر</span></div>'
       +'<div class="field"><button class="btn primary small" id="dl-default">نزّله دلوقتي</button></div></div>';
   }
   // المحرك المدمج: الموديل بتاعه وحالة تنزيله — سطر واحد بالعربي، وزرار واحد.

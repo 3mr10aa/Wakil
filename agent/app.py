@@ -549,23 +549,50 @@ def unpack_engine(root: Path) -> int:
     """
     import shutil as _shutil
     import sys as _sys
-    src = Path(getattr(_sys, "_MEIPASS", "")) / "engine"
+    src = Path(getattr(_sys, "_MEIPASS", ""))
     if not src.is_dir():
         return 0
-    dst = Path(root) / "engine"
-    dst.mkdir(parents=True, exist_ok=True)
     copied = 0
-    for item in sorted(src.iterdir()):
-        if not item.is_file():
-            continue
-        target = dst / item.name
-        try:
-            if target.is_file() and target.stat().st_size == item.stat().st_size:
+    engine_src = src / "engine"
+    if engine_src.is_dir():
+        dst = Path(root) / "engine"
+        dst.mkdir(parents=True, exist_ok=True)
+        for item in sorted(engine_src.iterdir()):
+            if not item.is_file():
                 continue
-            _shutil.copy2(item, target)
-            copied += 1
+            target = dst / item.name
+            try:
+                if target.is_file() and target.stat().st_size == item.stat().st_size:
+                    continue
+                _shutil.copy2(item, target)
+                copied += 1
+            except OSError:
+                continue
+    # المهارات والإعداد جوّه الـEXE كمان: الملف الواحد لازم يبقى كامل.
+    skills_src = src / "skills"
+    if skills_src.is_dir():
+        dst = Path(root) / "skills"
+        dst.mkdir(parents=True, exist_ok=True)
+        for item in sorted(skills_src.glob("*")):
+            if not item.is_file():
+                continue
+            target = dst / item.name
+            try:
+                if target.is_file() and target.stat().st_size == item.stat().st_size:
+                    continue
+                _shutil.copy2(item, target)
+                copied += 1
+            except OSError:
+                continue
+    cfg_src = src / "config.toml"
+    if cfg_src.is_file():
+        target = Path(root) / "config.toml"
+        try:
+            if not target.is_file():
+                _shutil.copy2(cfg_src, target)
+                copied += 1
         except OSError:
-            continue
+            pass
     return copied
 
 

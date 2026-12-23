@@ -20,11 +20,17 @@ APP = ROOT.parent                                # package root
 ICON = APP / "assets" / "wakili.ico"
 
 def _datas():
-    """البيانات اللي لازم تكون جوّه الـEXE: الكتالوج + المحرك المدمج كله."""
+    """البيانات اللي لازم تكون جوّه الـEXE: الكتالوج + المحرك + المهارات + الإعداد."""
     items = [(str(APP / "agent" / "catalog" / "providers.json"), "agent/catalog")]
     engine = APP / "engine"
     if engine.is_dir():
         items += [(str(p), "engine") for p in sorted(engine.glob("*")) if p.is_file()]
+    skills = APP / "skills"
+    if skills.is_dir():
+        items += [(str(p), "skills") for p in sorted(skills.glob("*")) if p.is_file()]
+    cfg = APP / "config.toml"
+    if cfg.is_file():
+        items.append((str(cfg), "."))
     return items
 
 
