@@ -451,6 +451,13 @@ class EngineServer:
                 raise
             self.active_rung = rung
             try:
+                from . import oplog
+                oplog.emit("engine", "المحرك شغال",
+                           rung=rung["rung"], ngl=rung["ngl"], ctx=rung["ctx"],
+                           threads=rung["threads"], port=self.port)
+            except Exception:
+                pass
+            try:
                 from .placement import machine_key, read_hardware, remember
                 remember(self.paths.models_dir, machine_key(read_hardware(self.paths.models_dir)),
                          rung["rung"], dict(rung))

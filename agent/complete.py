@@ -85,9 +85,14 @@ def _ps(script: str, timeout: int = 30) -> str:
         _startup = subprocess.STARTUPINFO()
         _startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         _startup.wShowWindow = 0  # SW_HIDE
+    from . import oplog
+    _t0 = time.time()
     p = subprocess.run([exe, "-NoProfile", "-Command", script],
                        capture_output=True, text=True, timeout=timeout,
                        creationflags=_flags, startupinfo=_startup)
+    _ms = int((time.time() - _t0) * 1000)
+    oplog.emit("cmd", "powershell (مخفي)", level="info" if p.returncode == 0 else "error",
+               exit=p.returncode, ms=_ms, chars=len(script))
     if p.returncode != 0:
         raise CompleteError((p.stderr or p.stdout)[:400])
     return p.stdout.strip()

@@ -479,6 +479,14 @@ def run(cfg=None, *, window_check: bool = False, root: Path | None = None,
     except Exception as exc:  # الوصول من بره ما يمنعش التطبيق إنه يشتغل محلي
         log(root, f"tunnel: failed {type(exc).__name__}: {exc}")
 
+    try:
+        from . import oplog
+        oplog.configure(root)
+        oplog.emit("engine", "التطبيق بدأ", level="info",
+                   frozen=bool(getattr(sys, "frozen", False)))
+    except Exception:
+        pass
+
     token = secrets.token_urlsafe(32)
     try:
         server, _thread, agent = serve_in_background(cfg, token)

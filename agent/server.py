@@ -23,6 +23,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import subprocess
 import secrets
 import ssl
 import threading
@@ -418,6 +419,20 @@ input[type="range"]{accent-color:var(--accent);width:150px}
   .composer{padding:4px 12px 12px}
   .me .bubble{max-width:88%}
 }
+.ops-bar{display:flex;gap:8px;flex-wrap:wrap;padding:0 0 12px}
+.ops-bar input,.ops-bar select{font:inherit;font-size:13.5px;padding:9px 12px;border-radius:12px;
+  background:var(--glass-2);border:1px solid var(--stroke-soft);color:var(--text)}
+.ops-bar input{flex:1 1 220px;min-width:0}
+.ops-list{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.ops-row{display:grid;grid-template-columns:74px 64px 1fr auto;gap:10px;align-items:center;
+  padding:8px 10px;border-radius:12px;background:var(--glass-2);border:1px solid var(--stroke-soft)}
+.ops-row .t{opacity:.55;font-variant-numeric:tabular-nums;direction:ltr;text-align:end}
+.ops-row .k{font-weight:700;opacity:.85}
+.ops-row .m{overflow-wrap:anywhere}
+.ops-row .x{opacity:.6;font-size:12px;direction:ltr}
+.ops-row.warn{border-color:rgba(255,196,90,.45)}
+.ops-row.error{border-color:rgba(255,110,110,.5)}
+.ops-empty{opacity:.55;font-size:13px;padding:12px}
 .sc-pre{white-space:pre-wrap;font-size:12px;line-height:1.6;max-height:440px;overflow:auto;margin:0;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.03)}
 </style>
 </head>
@@ -437,6 +452,7 @@ input[type="range"]{accent-color:var(--accent);width:150px}
       <button data-screen="memory"></button>
       <button data-screen="tasks"></button>
       <button data-screen="status"></button>
+      <button data-screen="ops"></button>
       <button data-screen="settings"></button>
     </nav>
     <div class="side-foot">
@@ -494,6 +510,26 @@ input[type="range"]{accent-color:var(--accent);width:150px}
     </section>
 
     <!-- settings -->
+    <section class="screen" id="screen-ops">
+      <div class="screen-head"><h2>العمليات</h2>
+        <p>كل أمر ونداء شبكة وتنزيل وتغيّر حالة للمحرك — حي، ومحفوظ على القرص.</p></div>
+      <div class="ops-bar">
+        <input id="ops-q" type="search" placeholder="دوّر في العمليات…" dir="auto">
+        <select id="ops-level" aria-label="المستوى">
+          <option value="">كل المستويات</option>
+          <option value="info">معلومة</option>
+          <option value="warn">تحذير</option>
+          <option value="error">خطأ</option>
+        </select>
+        <button class="btn small" id="ops-copy">انسخ الظاهر</button>
+        <button class="btn ghost small" id="ops-folder">افتح مجلد السجل</button>
+      </div>
+      <div class="scroll"><div class="inner">
+        <div class="ops-list" id="ops-list"></div>
+      </div></div>
+      <p class="hint" id="ops-foot">—</p>
+    </section>
+
     <section class="screen" id="screen-settings">
       <div class="screen-head"><h2>الإعدادات</h2><p>المظهر والاقتران والتنبيهات</p></div>
       <div class="scroll"><div class="inner" id="settings-body"></div></div>
@@ -774,7 +810,8 @@ function md(text){
 /* ---------- navigation ---------- */
 const NAV=[["chat","المحادثة",I.chat],["approvals","الموافقات",I.shield],
            ["memory","الذاكرة",I.layers],["tasks","المهام",I.check],
-           ["status","الحالة",I.pulse],["settings","الإعدادات",I.gear]];
+           ["status","الحالة",I.pulse],["ops","العمليات",I.pulse],
+           ["settings","الإعدادات",I.gear]];
 $$("#nav button").forEach((b,idx)=>{
   const[,label,icon]=NAV[idx];
   b.innerHTML=icon+"<span>"+label+"</span>";
@@ -787,6 +824,7 @@ function show(name){
   if(name==="approvals")loadApprovals();
   if(name==="memory")loadMemory();
   if(name==="tasks")loadTasks();
+  if(name==="ops")opsStart();
   if(name==="status")loadStatus();
   if(name==="settings")renderSettings();
   if(name==="chat")scrollChat();
@@ -1895,6 +1933,54 @@ async function loadRemoteSettings(box){
     toast("اتنسخ");};
 }
 
+/* Operations screen: live stream from the on-disk log, no secrets. */
+let opsTimer=null, opsSeq=0, opsRows=[];
+function opsRender(){
+  const list=$("#ops-list"); if(!list)return;
+  if(!opsRows.length){ list.innerHTML='<div class="ops-empty">مفيش عمليات لسه.</div>'; return; }
+  list.innerHTML=opsRows.map(e=>{
+    const extra=Object.keys(e).filter(k=>!["seq","at","level","kind","message"].includes(k))
+      .map(k=>k+"="+e[k]).join(" · ");
+    return '<div class="ops-row '+esc(e.level)+'"><span class="t">'+esc((e.at||"").slice(11))+
+      '</span><span class="k">'+esc(e.kind)+'</span><span class="m">'+esc(e.message)+
+      (extra?' <span class="x">'+esc(extra)+'</span>':'')+'</span>'+
+      '<span class="x">#'+esc(e.seq)+'</span></div>';
+  }).join("");
+  const f=$("#ops-foot");
+  if(f) f.textContent=(opsRows.length)+" حدث معروض · آخر رقم "+opsSeq;
+}
+async function opsLoad(){
+  const q=($("#ops-q")||{}).value||"", lv=($("#ops-level")||{}).value||"";
+  try{
+    const d=await api("/api/ops?since=0&limit=300&level="+encodeURIComponent(lv)+
+      "&q="+encodeURIComponent(q));
+    opsRows=(d&&d.events)||[]; opsSeq=(d&&d.count)||0;
+  }catch(e){ opsRows=[]; }
+  opsRender();
+}
+function opsStart(){
+  if(opsTimer)return;
+  opsLoad();
+  opsTimer=setInterval(async()=>{
+    if(!document.getElementById("screen-ops")||!document.getElementById("screen-ops").classList.contains("on"))return;
+    const q=($("#ops-q")||{}).value||"", lv=($("#ops-level")||{}).value||"";
+    try{
+      const d=await api("/api/ops?since="+opsSeq+"&limit=300&level="+encodeURIComponent(lv)+
+        "&q="+encodeURIComponent(q));
+      if(d&&d.events&&d.events.length){
+        opsRows=opsRows.concat(d.events).slice(-500);
+        opsSeq=d.count; opsRender();
+      }
+    }catch(e){}
+  }, 1000);
+  const c=$("#ops-copy"); if(c)c.onclick=()=>{
+    const txt=opsRows.map(e=>e.at+" "+e.level+" "+e.kind+" "+e.message).join("\n");
+    navigator.clipboard&&navigator.clipboard.writeText(txt); toast("اتنسخ");};
+  const f=$("#ops-folder"); if(f)f.onclick=async()=>{
+    try{const r=await post("/api/ops/open",{}); toast(r.message||"اتفتح");}catch(e){toast(e.message);}};
+  const q=$("#ops-q"); if(q)q.oninput=()=>opsLoad();
+  const lv=$("#ops-level"); if(lv)lv.onchange=()=>opsLoad();
+}
 /* Local models (v1.0.6): catalog + one-click pull + primary switch */
 async function loadModelsSettings(box){
   const el=box.querySelector("#models-box"); if(!el)return;
@@ -3239,6 +3325,33 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
                 # اللي اتنزّل ولسه ما اتركبش.
                 from .updater import status as update_status
                 self._json(update_status(cfg, Path(cfg.package_root())))
+            elif path == "/api/ops":
+                # السجل اللي الشاشة بتقرا منه: نفس اللي على القرص، بلا أسرار.
+                from . import oplog
+                from urllib.parse import parse_qs
+                qs = parse_qs(urlsplit(self.path).query)
+                since = int((qs.get("since", ["0"])[0] or 0))
+                level = (qs.get("level", [""])[0] or "").strip()
+                text = (qs.get("q", [""])[0] or "").strip()
+                limit = min(500, int((qs.get("limit", ["200"])[0] or 200)))
+                inst = oplog.log()
+                if inst is None:
+                    inst = oplog.configure(Path(cfg.package_root()))
+                self._json({"events": inst.tail(since, level=level, query=text, limit=limit),
+                            "count": inst.count(), "file": inst.file_info()})
+            elif path == "/api/ops/open":
+                # فتح مجلد السجل — بنفس ويندوز، بلا أي نافذة أوامر.
+                from . import oplog
+                inst = oplog.log() or oplog.configure(Path(cfg.package_root()))
+                target = inst.file_info()["dir"]
+                try:
+                    if os.name == "nt":
+                        os.startfile(target)          # noqa: S606 - فتح مجلد
+                    else:
+                        subprocess.Popen(["xdg-open", target])
+                    self._json({"ok": True, "message": "اتفتح مجلد السجل"})
+                except Exception as exc:
+                    self._json({"ok": False, "message": f"مش قادر أفتح المجلد: {exc}"}, 400)
             elif path == "/api/settings/remote":
                 # الوصول من بره: عنوان واحد، ونوعه صريح.
                 from .tunnel import Tunnel

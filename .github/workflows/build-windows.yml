@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 11
+# build-rev: 12
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -192,6 +192,34 @@ jobs:
           Write-Host ("llama_server_version_exit: " + $code)
           Write-Host ("llama_server_version_line: " + (($v -split "`n")[0].Trim()))
           if ($v -notmatch 'version:') { Write-Host 'llama-server did not print a version'; exit 1 }
+
+      # سجل العمليات: ٣ أحداث (أمر + نداء شبكة + تنزيل) لازم يظهروا في الذاكرة
+      # وفي الملف، وأي سر بيتشال قبل الكتابة.
+      - name: Ops log self-check
+        if: success()
+        shell: pwsh
+        run: pwsh -NoProfile -File ./build/ops_check.py
+
+      # ممنوع أي نافذة أوامر: نعدّ العمليات اللي أبوها Wakil.exe.
+      - name: No visible shell children
+        if: success()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = (Resolve-Path 'dist').Path
+          $p = Start-Process -FilePath (Join-Path $dir 'Wakil.exe') -PassThru -WorkingDirectory $dir
+          Start-Sleep -Seconds 45
+          if ($p.HasExited) { Write-Host 'app exited before the check'; exit 1 }
+          $kids = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($p.Id)" |
+                    Select-Object -ExpandProperty Name)
+          Write-Host ("child_count: " + $kids.Count)
+          Write-Host ("child_names: " + ($kids -join ','))
+          $bad = @($kids | Where-Object { $_ -match '^(powershell|pwsh|cmd|conhost|WindowsTerminal)' })
+          Write-Host ("bad_children: " + $bad.Count)
+          Get-Process -Name 'Wakil' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
+          Get-Process -Name 'msedge' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
+          if ($bad.Count -gt 0) { Write-Host 'visible shell children spawned'; exit 1 }
+          Write-Host 'no-shell-children OK'
 
       - name: Upload Wakil.exe
         if: success()

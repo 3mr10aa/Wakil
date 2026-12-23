@@ -229,6 +229,12 @@ def fetch(key: str, models_dir: Path, *, progress: Callable[[int, int], None] | 
     if final.is_file() and installed(models_dir, key):
         if progress:
             progress(final.stat().st_size, final.stat().st_size)
+        try:
+            from . import oplog
+            oplog.emit("dl", "الموديل اتنزّل واتحقق", name=final.name,
+                       bytes=final.stat().st_size)
+        except Exception:
+            pass
         return {"ok": True, "path": str(final), "already": True, "sha256": spec.sha256}
 
     started = time.time()
@@ -265,6 +271,14 @@ def fetch(key: str, models_dir: Path, *, progress: Callable[[int, int], None] | 
                         done += len(block)
                         if progress:
                             progress(done, total or spec.approx_bytes)
+                        try:
+                            from . import oplog
+                            _pct = int(100 * done / (total or spec.approx_bytes or 1))
+                            if _pct % 10 == 0:
+                                oplog.emit("dl", "تنزيل", pct=_pct, done=done,
+                                           total=total or spec.approx_bytes)
+                        except Exception:
+                            pass
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError,
                 http.client.HTTPException) as exc:
             last_error = f"{type(exc).__name__}: {exc}"
