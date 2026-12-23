@@ -543,6 +543,11 @@ nav .badge{position:absolute;top:1px;inset-inline-end:1px;margin:0;min-width:16p
 .qr-box:not(:empty){display:flex}
 .qr-box svg{width:170px;height:170px;border-radius:10px;background:#fff;padding:8px}
 .warn-line{color:var(--warn)}
+.bench-t{width:100%;border-collapse:collapse;font-size:13px;margin:2px 0}
+.bench-t th{text-align:start;font-weight:600;color:var(--muted);font-size:12px;
+  padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.08)}
+.bench-t td{padding:7px 4px;border-bottom:1px solid rgba(255,255,255,.05)}
+.bench-t tr:last-child td{border-bottom:0}
 /* زرار الإرسال: ٤٠px، وبينوّر لما يبقى فيه كلام */
 .send{width:40px;height:40px;flex:0 0 40px;background:rgba(255,255,255,.08);
   opacity:.7;transition:opacity .18s,background .18s}
@@ -1865,6 +1870,9 @@ function renderSettings(){
     +'<div class="sec-title">الموديلات المحلية</div>'
     +'<div class="kv" id="models-box"><div class="set-row"><div class="tx">'
     +"<span>بنفحص الموديلات…</span></div></div></div>"
+    +'<div class="sec-title">قياس السرعة</div>'
+    +'<div class="kv" id="bench-box"><div class="set-row"><div class="tx">'
+    +"<span>بنقرا آخر قياس…</span></div></div></div>"
     +'<div class="sec-title">تنفيذ الأدوات</div>'
     +'<div class="kv" id="exec-box"><div class="set-row"><div class="tx">'
     +"<span>بنقرا الإعداد…</span></div></div></div>"
@@ -1964,6 +1972,7 @@ function renderSettings(){
     history=[];localStorage.removeItem("agent_history");
     chatEl.innerHTML="";welcome();renderSettings();toast("اتمسح سجل المحادثة");
   };
+  loadBenchSettings(box);
   loadLanSettings(box);
   loadModelsSettings(box);
   loadRemoteSettings(box);
@@ -2556,6 +2565,55 @@ async function loadUpdateRow(el){
     };
     row.querySelector(".field").appendChild(go);
   };
+}
+
+/* «اختبر السرعة»: llama-bench جوّه الحزمة، على الموديل اللي البرنامج نزّله.
+   النتيجة بتتحفظ وبتُستخدم في اختيار عدد الطبقات على الكارت بعدها. */
+async function loadBenchSettings(box){
+  const el=box.querySelector("#bench-box"); if(!el)return;
+  let d;
+  try{ d=await api("/api/engine/bench"); }
+  catch(e){
+    el.innerHTML='<div class="set-row"><div class="tx"><span>'+esc(e.message)+"</span></div></div>";
+    return;
+  }
+  const st=d.state||{}, saved=d.saved||null, rows=(saved&&saved.results)||[];
+  const running=st.state==="running";
+  const gpuLine=saved
+    ? (saved.gpu?("كارت: "+esc(saved.gpu)):"مفيش كارت — كله على المعالج")
+    : "";
+  let html='<div class="set-row"><div class="tx"><b>اختبر السرعة على جهازك</b>'
+    +"<span>"+(saved
+        ? ("آخر قياس: "+esc(saved.at||"")+(gpuLine?" · "+gpuLine:""))
+        : "لسه مفيش قياس. الزرار بيشغّل llama-bench على الموديل اللي نزّلته.")
+    +"</span></div>"
+    +'<div class="field"><button class="btn primary small" id="bench-go"'
+    +(running?" disabled":"")+">"+(running?"بيقيس…":"اختبر السرعة")+"</button></div></div>";
+  if(rows.length){
+    html+='<div class="set-row"><div class="tx"><table class="bench-t"><thead><tr>'
+      +"<th>الإعداد</th><th>توليد ت/ث</th><th>قراءة ت/ث</th><th>الطبقات على الكارت</th>"
+      +"</tr></thead><tbody>"
+      +rows.map(r=>"<tr><td>"+esc(r.label||r.key)+"</td><td>"+(r.tg||"—")
+        +"</td><td>"+(r.pp||"—")+"</td><td>"
+        +(r.ngl===null||r.ngl===undefined?"—":r.ngl)+"</td></tr>").join("")
+      +"</tbody></table></div></div>";
+    if(saved.best)
+      html+='<div class="set-row"><div class="tx"><b>التوصية</b><span>'
+        +esc(saved.best.label||"")+" — "+saved.best.tg+" توكن/ث. "
+        +(saved.best.note?esc(saved.best.note):"")+"</span></div></div>";
+  }
+  if(st.state==="error")
+    html+='<div class="set-row"><div class="tx"><span class="warn-line">'
+      +esc(st.error||"")+"</span></div></div>";
+  el.innerHTML=html;
+  const go=el.querySelector("#bench-go");
+  if(go)go.onclick=async()=>{
+    go.disabled=true; go.textContent="بيقيس…";
+    try{ await post("/api/engine/bench",{}); toast("القياس بدأ — هيتحدّث لوحده"); }
+    catch(e){ toast(e.message); }
+    setTimeout(()=>loadBenchSettings(box), 3000);
+  };
+  if(running) setTimeout(()=>loadBenchSettings(box), 4000);
 }
 
 /* LAN phone access (v1.0.6): toggle + exact URL + pairing code, one place */
@@ -3578,6 +3636,14 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
                 self._json({"ok": True, "default": gguf_fetch.DEFAULT_KEY,
                             "models": items,
                             "progress": model_jobs.load_saved(mdir)})
+            elif path == "/api/engine/bench":
+                # نتيجة «اختبر السرعة»: آخر قياس محفوظ + حالة اللي شغال دلوقتي.
+                from . import bench as _bench
+                from .model_store import models_dir as _mdir
+                _root = Path(cfg.package_root())
+                self._json({"ok": True, "state": _bench.state(),
+                            "saved": _bench.saved(_root),
+                            "models_dir": str(_mdir(cfg))})
             elif path == "/api/engine/model/progress":
                 from . import model_jobs
                 from .model_store import models_dir as _mdir
@@ -3740,6 +3806,14 @@ def make_handler(agent: Agent, desktop_token: str | None = None):
                             str(saved.get("url", ""))))
                     return self._json(tunnel.start_quick())
                 return self._json({"error": "action غير معروف"}, 400)
+            if path == "/api/engine/bench":
+                from . import bench as _bench
+                from .model_store import models_dir as _mdir
+                try:
+                    st = _bench.start(Path(cfg.package_root()), Path(_mdir(cfg)))
+                except Exception as exc:                 # noqa: BLE001
+                    return self._json({"ok": False, "error": str(exc)}, 500)
+                return self._json({"ok": True, "state": st})
             if path == "/api/engine/model/download":
                 from . import gguf_fetch, model_jobs
                 from .model_store import models_dir as _mdir

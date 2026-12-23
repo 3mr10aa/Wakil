@@ -412,6 +412,15 @@ class EngineServer:
             binary = self.binary()
             model = self.model_path()
             rungs = self._rungs()
+            # نتيجة «اختبر السرعة» لو المستخدم عملها: عدد الطبقات على الكارت
+            # يبقى من رقم مقيس على جهازه، مش من افتراض.
+            try:
+                from . import bench as _bench
+                _ngl = _bench.best_ngl(Path(self.paths.root))
+                if _ngl is not None and rungs:
+                    rungs = [dict(rungs[0], ngl=_ngl, rung="من القياس")] + rungs[1:]
+            except Exception:                      # noqa: BLE001
+                pass
             tried: list[str] = []
             for rung in rungs:
                 try:
