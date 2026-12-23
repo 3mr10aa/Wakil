@@ -343,7 +343,10 @@ class Agent:
             seen = None
             if snapshot is not None and "visible_models" in snapshot:
                 seen = list(snapshot.get("visible_models") or [])
-            if seen is None:
+            # لقطة فاضية مش دليل إن الموديل مش موجود: ممكن تكون اتقاست قبل
+            # ما ينزل، أو قبل ما المحرك يبدأ. الفاضي بيتبني من جديد، والناتج
+            # الفاضي بس هو اللي يمنع الرد.
+            if not seen:
                 engine = Engine(root,
                                 models=(Path(self.cfg.models_dir)
                                         if getattr(self.cfg, "models_dir", "") else None),

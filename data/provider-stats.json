@@ -1,1 +1,1 @@
-{"anth": {"calls": 5, "ok": 5, "latency_ema": 0.0001447171688079834, "chars": 20, "cost_usd": 0.0}, "cloud": {"calls": 5, "ok": 5, "latency_ema": 0.00012525873184204101, "chars": 25, "cost_usd": 0.0}}
+{"anth": {"calls": 11, "ok": 11, "latency_ema": 0.00013970618884139057, "chars": 44, "cost_usd": 0.0}, "cloud": {"calls": 11, "ok": 11, "latency_ema": 0.00012286737480325698, "chars": 55, "cost_usd": 0.0}}
