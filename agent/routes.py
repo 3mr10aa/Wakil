@@ -351,6 +351,11 @@ class Ladder:
         return {str(x).strip().lower() for x in raw if str(x).strip()}
 
     def rung_of(self, provider) -> str:
+        # المحرك المدمج مش نداء شبكة أصلًا: بيشتغل في نفس العملية على موديل
+        # على القرص. تصنيفه من `base_url` الفاضي كان بيحطه في R4 (بعيد)،
+        # فالسُّلَّم ما كانش بيختاره — والرد كان بيرجع «مش قادر أوصل للمحرك».
+        if str(getattr(provider, "kind", "") or "").lower() == "embedded":
+            return R1
         host = _host_of(getattr(provider, "base_url", ""))
         if _is_loopback(host):
             return R1
