@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 8
+# build-rev: 9
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج artifact.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -63,6 +63,35 @@ jobs:
             Write-Host 'Wakil.exe was not produced'
           }
 
+      # المحرك جوّه الحزمة: llama.cpp الرسمي (Vulkan)، build مثبّت وبصمة معروفة.
+      # مفيش أولاما ومفيش engine-pack: llama-server.exe بيتشحن مع التطبيق.
+      - name: Fetch llama.cpp engine (pinned)
+        if: success()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/ggml-org/llama.cpp/releases/download/b13656/llama-b13656-bin-win-vulkan-x64.zip'
+          $want = '8235422914b401f9f7c59ec2e7f735ac77f4e6b9ef8779617b0c131c09dba1fb'
+          $zip = 'llama-vulkan.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          $got = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+          Write-Host ("llama_zip_sha256=" + $got)
+          if ($got -ne $want) { Write-Host 'llama zip sha256 MISMATCH'; exit 1 }
+          $tmp = 'llama-x'
+          if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+          Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
+          if (Test-Path -LiteralPath 'engine-src') { Remove-Item -LiteralPath 'engine-src' -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path 'engine-src' | Out-Null
+          Copy-Item -Path (Join-Path $tmp '*.dll') -Destination 'engine-src' -Force
+          foreach ($exe in @('llama-server.exe', 'llama-bench.exe')) {
+            $from = Join-Path $tmp $exe
+            if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination 'engine-src' -Force }
+          }
+          if (-not (Test-Path -LiteralPath 'engine-src\llama-server.exe')) { Write-Host 'llama-server.exe missing'; exit 1 }
+          $sum = (Get-ChildItem -LiteralPath 'engine-src' | Measure-Object -Property Length -Sum).Sum
+          Write-Host ("engine_files=" + (Get-ChildItem -LiteralPath 'engine-src').Count)
+          Write-Host ("engine_bytes=" + $sum)
+
       # الحزمة اللي بتتسلّم: مش الـEXE لوحده. التطبيق بيدوّر على config.toml
       # وskills\ جنبه (Install-AppFiles في Wakil.Install.ps1 بينسخهم)، وبينشئ
       # data\ وworkspace\ وlogs\ لوحده.
@@ -76,6 +105,7 @@ jobs:
           Copy-Item -LiteralPath '.build\dist\Wakil.exe' -Destination 'pkg\Wakil.exe' -Force
           if (Test-Path -LiteralPath 'config.toml') { Copy-Item -LiteralPath 'config.toml' -Destination 'pkg\config.toml' -Force }
           if (Test-Path -LiteralPath 'skills') { Copy-Item -LiteralPath 'skills' -Destination 'pkg\skills' -Recurse -Force }
+          if (Test-Path -LiteralPath 'engine-src') { Copy-Item -LiteralPath 'engine-src' -Destination 'pkg\engine' -Recurse -Force }
           foreach ($d in @('data', 'workspace', 'logs')) { New-Item -ItemType Directory -Force -Path (Join-Path 'pkg' $d) | Out-Null }
           Get-ChildItem -LiteralPath 'pkg' | Select-Object Name, Length | Format-Table | Out-String | Write-Host
           $zip = 'dist\Wakil-0.0.4-win64.zip'
