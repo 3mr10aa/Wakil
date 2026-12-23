@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 40
+# build-rev: 41
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -212,6 +212,16 @@ jobs:
           $py = '.build\python\python.exe'
           & $py build\timing_check.py
           if ($LASTEXITCODE -ne 0) { Write-Host 'timing_check FAILED'; exit 1 }
+
+      # تكبير السياق: خطأ exceed_context_size_error من المحرك لازم يعيد
+      # المحاولة بسياق أكبر ويرجّع الرد — مش يتحول لـ«مش شغال».
+      - name: Context retry check (engine 400 grows ctx and retries)
+        if: success()
+        shell: powershell
+        run: |
+          $py = '.build\python\python.exe'
+          & $py build\ctx_retry_check.py
+          if ($LASTEXITCODE -ne 0) { Write-Host 'ctx_retry_check FAILED'; exit 1 }
 
       # تقسيم البرومبت: خريطة القدرات ≤٢٠٠ توكن، والبادئة الثابتة متطابقة،
       # وأول طلب <١٠٠٠ توكن. البوابة بتفشل لو أي رقم عدّ السقف.
