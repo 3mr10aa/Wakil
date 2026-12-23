@@ -1,0 +1,96 @@
+name: build-windows
+
+# بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج artifact.
+# بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
+# مفيش نشر ومفيش ريلس: البناء والتسليم بس.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Wakil.exe (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Build Wakil.exe
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\build\ci-build.ps1
+
+      - name: Size and SHA-256
+        if: always()
+        shell: powershell
+        run: |
+          $exe = '.build\dist\Wakil.exe'
+          if (Test-Path -LiteralPath $exe) {
+            $i = Get-Item -LiteralPath $exe
+            Write-Host ("size_bytes=" + $i.Length)
+            Write-Host ("size_mb=" + [math]::Round($i.Length / 1MB, 1))
+            Write-Host ("sha256=" + (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLower())
+          } else {
+            Write-Host 'Wakil.exe was not produced'
+          }
+
+      # .build يبدأ بنقطة، وupload-artifact من v4.4.0 بيستبعد المسارات المخفية.
+      # فبننقل الملف لمسار ظاهر قبل الرفع.
+      - name: Stage Wakil.exe
+        if: success()
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -LiteralPath '.build\dist\Wakil.exe' -Destination 'dist\Wakil.exe' -Force
+          Get-Item -LiteralPath 'dist\Wakil.exe' | Select-Object Length, FullName
+
+      # فحص التطبيق نفسه: يفتح نافذة، يضرب HTTP، ويقفل بكود 0 لو الخادم رد.
+      # ده اللي بيثبت إن الـEXE بيفتح فعلاً، مش إنه اتبنى وبس.
+      - name: Smoke test (app --window-check)
+        if: success()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = (Resolve-Path 'dist').Path
+          $exe = Join-Path $dir 'Wakil.exe'
+          $watch = [System.Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $exe -ArgumentList 'app', '--window-check' -PassThru -WorkingDirectory $dir
+          $finished = $p.WaitForExit(180000)
+          $watch.Stop()
+          $elapsed = [int]$watch.Elapsed.TotalSeconds
+          # No app file content is printed: the repo is public. Exit code,
+          # elapsed time and file presence only.
+          $mode = Test-Path -LiteralPath (Join-Path $dir 'data\window-mode.json')
+          $log = Test-Path -LiteralPath (Join-Path $dir 'logs\app.log')
+          Write-Host ("elapsed: " + $elapsed + "s")
+          Write-Host ("window-mode.json: " + $(if ($mode) { 'present' } else { 'absent' }))
+          Write-Host ("logs/app.log: " + $(if ($log) { 'present' } else { 'absent' }))
+          if (-not $finished) {
+            try { $p.Kill() } catch { }
+            Write-Host 'window-check FAILED (timed out after 180s)'
+            exit 1
+          }
+          Write-Host ("window-check exit code: " + $p.ExitCode)
+          if ($p.ExitCode -ne 0) {
+            Write-Host 'window-check FAILED'
+            exit 1
+          }
+          Write-Host 'window-check OK'
+
+      - name: Upload Wakil.exe
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Wakil-exe
+          path: dist/Wakil.exe
+          if-no-files-found: error
+          retention-days: 7
