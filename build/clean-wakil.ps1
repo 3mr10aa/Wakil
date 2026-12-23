@@ -124,8 +124,9 @@ Write-Host ""
 $existing = @()
 foreach ($t in $targets) {
     if (-not (Test-Path -LiteralPath $t.Path)) { continue }
-    # حماية: أي مسار مش فيه "wakil" بيتخطى
-    if ($t.Path -notmatch "wakil") {
+    # حماية: أي مسار مش فيه "wakil" بيتخطى — ما عدا مجلدات فك الضغط المؤقت _MEI
+    $isMei = ($t.Kind -like "*PyInstaller*") -and ($t.Path -match "_MEI")
+    if (($t.Path -notmatch "wakil") -and (-not $isMei)) {
         Write-Host ("  [متخطى] " + $t.Path + "  (مش مسار وكيلي)") -ForegroundColor DarkYellow
         continue
     }
