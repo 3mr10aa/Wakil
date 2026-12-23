@@ -427,11 +427,16 @@ class EngineServer:
         with self._lock:
             self.port = free_port()
             self._key = secrets.token_urlsafe(32)
+            # flash attention: إجباري مع الكاش المكمّم (llama.cpp بيرفض
+            # q8_0 من غيره: "quantized V cache requires flash_attn to be
+            # enabled")، ومقاس إنه أسرع مع f16 كمان — 7B Q4 على معالج
+            # 4 خيوط: 8.08 مقابل 7.18 توكن/ث (+12.5%)، والقراءة 47.45
+            # مقابل 41.23 (+15%). القياس في build/engine-bench.ps1.
             cmd = [str(binary), "-m", str(model),
                    "--host", "127.0.0.1", "--port", str(self.port),
                    "--api-key", self._key, "-c", str(rung["ctx"]),
                    "-t", str(rung["threads"]), "--no-webui",
-                   "-ngl", str(rung["ngl"]),
+                   "-ngl", str(rung["ngl"]), "-fa", "1",
                    "--cache-type-k", rung["kv"], "--cache-type-v", rung["kv"]]
             kwargs: dict = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT,
                             "stdin": subprocess.DEVNULL, "text": True, "bufsize": 1}
