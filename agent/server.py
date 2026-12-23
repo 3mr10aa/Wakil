@@ -434,6 +434,102 @@ input[type="range"]{accent-color:var(--accent);width:150px}
 .ops-row.error{border-color:rgba(255,110,110,.5)}
 .ops-empty{opacity:.55;font-size:13px;padding:12px}
 .sc-pre{white-space:pre-wrap;font-size:12px;line-height:1.6;max-height:440px;overflow:auto;margin:0;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.03)}
+
+/* ═══════════ التصميم المعتمد: 4-thin-rail (2026-12-23) ═══════════
+   شريط أيقونات رفيع ٥٦px · ٤ أيقونات بلا نص · حدود شعرية بس (١px بشفافية
+   ≤0.10) · شريط إرسال ٤٦px · مفيش خط فاصل تحت الهيدر · مفيش إطار حوالين
+   أي كارت. العمق من ضوء وظل، مش من حدود. */
+:root{--radius:22px;--radius-s:16px;--stroke:rgba(255,255,255,.10);
+  --stroke-soft:rgba(255,255,255,.06);--glass-2:rgba(255,255,255,.045);
+  --glass-3:rgba(255,255,255,.07);--shadow:none}
+html[data-theme="light"]{--stroke:rgba(20,40,80,.10);--stroke-soft:rgba(20,40,80,.06)}
+.app{gap:0;padding:0}
+.glass{background:transparent;border:0;border-radius:0;box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none}
+/* ---------- الشريط ---------- */
+.sidebar{width:56px;flex:0 0 56px;padding:18px 0;gap:0;align-items:center;
+  background:transparent;border:0;box-shadow:none}
+.brand{padding:0;margin:0 0 22px;justify-content:center;gap:0}
+.brand .mark{width:30px;height:30px;flex:0 0 30px;border-radius:10px;
+  box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.brand>div{display:none}
+.pill{display:none}
+nav{width:100%;align-items:center;gap:2px}
+nav button{width:40px;height:40px;padding:0;border-radius:14px;justify-content:center;
+  border:1px solid transparent;background:transparent;color:#8d95a4;position:relative;
+  font-weight:400}
+nav button span{display:none}
+nav button svg{width:24px;height:24px;flex:0 0 24px}
+nav button:hover{background:rgba(255,255,255,.05);color:var(--text)}
+nav button.active{background:rgba(255,255,255,.07);color:#eef2fa;border-color:transparent;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);font-weight:400}
+nav .badge{position:absolute;top:1px;inset-inline-end:1px;margin:0;min-width:16px;
+  height:16px;font-size:10px;font-weight:700;padding:0 4px;background:var(--danger)}
+.side-foot{margin-top:auto;border-top:0;padding-top:0;gap:2px;align-items:center}
+.side-foot .row{justify-content:center;padding:0;gap:0}
+.side-foot .row>span{display:none}
+.side-foot .row .icon-btn{width:40px;height:40px;border:0;background:transparent}
+/* ---------- الهيدر: مفيش خط فاصل ولا خلفية ---------- */
+.screen-head{padding:30px 44px 6px;background:none;gap:10px;align-items:center}
+.screen-head h2{font-size:17px;font-weight:600;letter-spacing:.1px}
+.screen-head p{font-size:12.5px;color:var(--muted);opacity:.6;margin-inline-start:auto;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tab{font:inherit;font-size:12.5px;color:var(--muted);background:transparent;border:0;
+  border-radius:10px;padding:7px 11px;cursor:pointer;min-height:34px}
+.tab:hover{color:var(--text);background:rgba(255,255,255,.05)}
+.scroll{padding:10px 44px 26px;-webkit-mask-image:none;mask-image:none}
+.inner{max-width:760px}
+/* ---------- أزرار وأشرطة ٤٤–٤٨px ---------- */
+.btn{min-height:44px;border-radius:14px;border:1px solid var(--stroke-soft);
+  background:rgba(255,255,255,.05);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.btn.small{min-height:44px;padding:0 16px;font-size:13.5px}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));border:0}
+.icon-btn{width:44px;height:44px;border:0;background:transparent;color:var(--muted)}
+.icon-btn:hover{background:rgba(255,255,255,.06)}
+/* ---------- الكروت: خط ضوء واحد، بلا إطار ---------- */
+.card,.approval,.mission,.steps,.table-card,.clean,.sdet,.recbar,.warnbar{
+  border:0;border-radius:16px;background:rgba(255,255,255,.035);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.set-row{border-bottom:1px solid rgba(255,255,255,.06);padding:16px 2px;align-items:center}
+.set-row .tx span{font-size:13px;opacity:.85}
+/* ---------- المحادثة ---------- */
+.me .bubble{border-radius:20px;border-start-end-radius:8px;
+  background:rgba(120,160,235,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.bot .body{font-size:15.5px;line-height:2}
+.bot .ava{border-radius:10px}
+.composer{padding:6px 44px 26px}
+.bar{min-height:46px;padding:0 6px 0 16px;border-radius:24px;
+  background:rgba(255,255,255,.05);border:0;align-items:center;gap:4px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.bar .icon-btn{width:40px;height:40px;flex:0 0 40px;border-radius:50%}
+.bar textarea{font-size:15px;padding:11px 0;max-height:120px}
+.send{width:34px;height:34px;flex:0 0 34px;background:rgba(255,255,255,.10);color:#eef2fa}
+.send svg{width:18px;height:18px}
+.composer .hint{display:none}
+/* ---------- العمليات: جدول بسطور شعرية ---------- */
+.ops-bar{padding:0 0 10px}
+.ops-bar input,.ops-bar select{min-height:44px;border-radius:12px;
+  border:1px solid var(--stroke-soft);background:rgba(255,255,255,.04)}
+
+/* ═══ 4-thin-rail — الجزء التاني: قوايم بدل كروت ═══
+   الشاشات اللي فيها أرقام (الحالة، الإعدادات) بقت قوايم بسطور شعرية،
+   مش صناديق مليانة. العمق من ضوء واحد فوق السطر، مش من إطار. */
+.grid{grid-template-columns:1fr;gap:0;margin:2px 0 18px}
+.card,.kv{background:transparent;border:0;border-radius:0;box-shadow:none;
+  backdrop-filter:none;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.grid .card:last-child,.kv:last-child{border-bottom:0}
+.kv{padding:0}
+.card .k{font-size:12.5px;color:var(--muted);opacity:.85}
+.card .v{font-size:17px;font-weight:600;margin-top:6px}
+.card .s{font-size:12.5px;color:var(--faint);margin-top:3px}
+.sec-title{font-size:12.5px;font-weight:600;color:var(--muted);opacity:.75;
+  letter-spacing:.2px;margin:26px 0 4px}
+.kv .row{border-bottom:1px solid rgba(255,255,255,.06);font-size:14px;padding:13px 0}
+.set-row{padding:13px 0}
+.set-row .tx b{font-size:14.5px;font-weight:550}
+.set-row .tx span{font-size:12.5px;opacity:.8;line-height:1.7}
+.notice{border:0;background:rgba(216,178,106,.08);border-radius:12px}
+.empty{padding:44px 16px}
 </style>
 </head>
 <body>
@@ -449,10 +545,7 @@ input[type="range"]{accent-color:var(--accent);width:150px}
     <nav id="nav">
       <button data-screen="chat" class="active"></button>
       <button data-screen="approvals"></button>
-      <button data-screen="memory"></button>
-      <button data-screen="tasks"></button>
       <button data-screen="status"></button>
-      <button data-screen="ops"></button>
       <button data-screen="settings"></button>
     </nav>
     <div class="side-foot">
@@ -467,8 +560,9 @@ input[type="range"]{accent-color:var(--accent);width:150px}
     <section class="screen on" id="screen-chat">
       <div id="health-box"></div>
       <div class="screen-head"><h2>المحادثة</h2>
-        <p><select id="conv-select" aria-label="المحادثات"></select>
-        <button class="btn small" id="conv-new">محادثة جديدة</button></p></div>
+        <p><button class="tab" data-goto="memory">الذاكرة</button>
+        <select id="conv-select" aria-label="المحادثات"></select>
+        <button class="tab" id="conv-new">محادثة جديدة</button></p></div>
       <div class="scroll" id="chat-scroll"><div class="inner" id="chat"></div></div>
       <div class="composer"><div class="inner">
         <div class="chips" id="chips"></div>
@@ -487,7 +581,9 @@ input[type="range"]{accent-color:var(--accent);width:150px}
 
     <!-- approvals -->
     <section class="screen" id="screen-approvals">
-      <div class="screen-head"><h2>الموافقات</h2><p>خطوات مستنية إذنك قبل التنفيذ</p></div>
+      <div class="screen-head"><h2>الموافقات</h2>
+        <p><button class="tab" data-goto="tasks">المهام</button>
+        <span>خطوات مستنية إذنك قبل التنفيذ</span></p></div>
       <div class="scroll"><div class="inner" id="approvals-body"></div></div>
     </section>
 
@@ -505,7 +601,9 @@ input[type="range"]{accent-color:var(--accent);width:150px}
 
     <!-- status -->
     <section class="screen" id="screen-status">
-      <div class="screen-head"><h2>الحالة</h2><p>المزوّد والأدوات والمهام المجدولة</p></div>
+      <div class="screen-head"><h2>الحالة</h2>
+        <p><button class="tab" data-goto="ops">العمليات</button>
+        <span>المزوّد والأدوات والمهام المجدولة</span></p></div>
       <div class="scroll"><div class="inner" id="status-body"></div></div>
     </section>
 
@@ -817,16 +915,22 @@ function md(text){
 
 /* ---------- navigation ---------- */
 const NAV=[["chat","المحادثة",I.chat],["approvals","الموافقات",I.shield],
-           ["memory","الذاكرة",I.layers],["tasks","المهام",I.check],
-           ["status","الحالة",I.pulse],["ops","العمليات",I.pulse],
-           ["settings","الإعدادات",I.gear]];
+           ["status","الحالة",I.pulse],["settings","الإعدادات",I.gear]];
+/* الشريط ٤ أيقونات بس: الشاشات التانية بتفتح من جوه الأب، والأب هو اللي
+   بينوّر في الشريط. */
+const RAIL_OF={chat:"chat",memory:"chat",approvals:"approvals",tasks:"approvals",
+               status:"status",ops:"status",settings:"settings"};
 $$("#nav button").forEach((b,idx)=>{
   const[,label,icon]=NAV[idx];
   b.innerHTML=icon+"<span>"+label+"</span>";
+  b.title=label;
+  b.setAttribute("aria-label",label);
   b.onclick=()=>show(b.dataset.screen);
 });
+$$("[data-goto]").forEach(b=>{b.onclick=()=>show(b.dataset.goto);});
 function show(name){
-  $$("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.screen===name));
+  const rail=RAIL_OF[name]||name;
+  $$("#nav button").forEach(b=>b.classList.toggle("active",b.dataset.screen===rail));
   $$(".screen").forEach(s=>s.classList.toggle("on",s.id==="screen-"+name));
   location.hash=name;
   if(name==="approvals")loadApprovals();
