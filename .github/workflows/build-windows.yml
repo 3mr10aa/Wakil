@@ -93,7 +93,7 @@ jobs:
           Write-Host 'window-check OK'
 
       # فحص 2 (اللي كان ناقص): الضغط المزدوج — من غير أي وسيط خالص.
-      # لازم العملية تفضل شغالة، والنافذة تتسجل بصحة ok.
+      # لازم العملية تفضل شغالة، والنافذة تتسجل بصحة ok، والخادم يرد 200.
       - name: Smoke test (double-click, no arguments)
         if: success()
         shell: powershell
@@ -105,31 +105,36 @@ jobs:
           if (Test-Path -LiteralPath $mode) { Remove-Item -LiteralPath $mode -Force }
           $p = Start-Process -FilePath $exe -PassThru -WorkingDirectory $dir
           $deadline = (Get-Date).AddSeconds(60)
-          $alive = $true
           while ((Get-Date) -lt $deadline) {
             Start-Sleep -Seconds 2
-            if ($p.HasExited) { $alive = $false; break }
+            if ($p.HasExited) { break }
             if (Test-Path -LiteralPath $mode) { break }
           }
-          Start-Sleep -Seconds 3
-          if (-not $alive -or $p.HasExited) {
+          if ($p.HasExited) {
             Write-Host ("no-args exit code: " + $p.ExitCode)
             Write-Host 'no-args FAILED (process exited on its own)'
             exit 1
           }
           $ok = $false
+          $http = 0
           if (Test-Path -LiteralPath $mode) {
             $m = Get-Content -LiteralPath $mode -Raw | ConvertFrom-Json
             Write-Host ("no-args engine: " + $m.engine)
             Write-Host ("no-args health: " + $m.health)
             $ok = ([string]$m.health -eq 'ok')
+            try {
+              $resp = Invoke-WebRequest -Uri ($m.url + "/") -UseBasicParsing -TimeoutSec 20
+              $http = [int]$resp.StatusCode
+            } catch { $http = 0 }
+            Write-Host ("no-args http: " + $http)
           } else {
             Write-Host 'no-args window-mode.json: absent'
           }
-          Write-Host ("no-args still running after " + 60 + "s: " + (-not $p.HasExited))
+          Write-Host ("no-args still running after 60s: " + (-not $p.HasExited))
           Get-Process -Name 'Wakil' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
           Get-Process -Name 'msedge' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
           if (-not $ok) { Write-Host 'no-args FAILED (no healthy window recorded)'; exit 1 }
+          if ($http -ne 200) { Write-Host 'no-args FAILED (server did not answer 200)'; exit 1 }
           Write-Host 'no-args OK'
 
       - name: Upload package

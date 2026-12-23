@@ -106,6 +106,18 @@ def log(root: Path, message: str) -> None:
 
 
 # ------------------------------------------------------------------ windows
+HANDOFF_GRACE_SECONDS = 8.0
+
+
+def _wait_forever() -> None:
+    """Keep the process (and its server thread) alive until it is stopped."""
+    try:
+        while True:
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        return
+
+
 @dataclass
 class WindowHandle:
     """A window that has been opened, plus how to wait for it and close it."""
@@ -115,11 +127,25 @@ class WindowHandle:
     _starter: Callable[[], None] | None = None
 
     def run(self) -> None:
-        """Block until the window is closed."""
+        """Block until the window is closed.
+
+        ``webbrowser.open`` (engine ``browser``) returns immediately and has no
+        process to wait on. Treating that as "the window closed" killed the
+        server seconds after start: on Amr's laptop the page then showed
+        ERR_CONNECTION_REFUSED (2026-12-23). So that engine keeps the app up
+        until the user stops it. A browser process that hands off to another
+        instance and exits at once is treated the same way.
+        """
         if self._starter is not None:
             self._starter()
-        elif self.process is not None:
+            return
+        if self.process is not None:
+            started = time.monotonic()
             self.process.wait()
+            if time.monotonic() - started > HANDOFF_GRACE_SECONDS:
+                return
+            # خرج بسرعة: سلّم النافذة لعملية تانية، مش إن المستخدم قفلها.
+        _wait_forever()
 
     def close(self) -> None:
         if self.process is not None and self.process.poll() is None:
@@ -175,6 +201,43 @@ def _which(name: str, env: dict[str, str]) -> str | None:
         candidate = Path(folder) / name
         if _is_file(candidate):
             return str(candidate)
+    try:
+        import shutil
+        found = shutil.which(name)
+        if found and _is_file(found):
+            return found
+    except OSError:
+        pass
+    return _from_app_paths(name)
+
+
+def _from_app_paths(exe_name: str) -> str | None:
+    """App Paths في الريجستري: المكان اللي ويندوز نفسه بيلاقي بيه المتصفح.
+
+    على جهاز فيه Edge، المسارات الثابتة ممكن تكون مختلفة (نسخة المستخدم، أو
+    تثبيت في مكان تاني)، والنتيجة إن التطبيق كان بيرجع للمتصفح الافتراضي.
+    """
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+    except ImportError:
+        return None
+    sub = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + exe_name
+    views = [0]
+    for flag in ("KEY_WOW64_64KEY", "KEY_WOW64_32KEY"):
+        value = getattr(winreg, flag, 0)
+        if value:
+            views.append(value)
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in views:
+            try:
+                with winreg.OpenKey(root, sub, 0, winreg.KEY_READ | view) as key:
+                    value, _kind = winreg.QueryValueEx(key, "")
+                    if value and _is_file(value):
+                        return value
+            except OSError:
+                continue
     return None
 
 
