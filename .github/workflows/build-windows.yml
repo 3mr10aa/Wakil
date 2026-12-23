@@ -1,5 +1,5 @@
 name: build-windows
-# build-rev: 22
+# build-rev: 23
 
 # بناء Wakil.exe على ويندوز حقيقي عند جيت هاب، والناتج ملف تنفيذي واحد.
 # بيتشغّل مرة واحدة لما الملف ده يتضاف على main، أو لو الملف نفسه اتغيّر بعدين.
@@ -219,6 +219,7 @@ jobs:
         if: success()
         shell: powershell
         run: |
+          $env:PYTHONIOENCODING = 'utf-8'
           $py = '.build\python\python.exe'
           & $py build\pair_qr_check.py
           if ($LASTEXITCODE -ne 0) { Write-Host 'pair_qr_check FAILED'; exit 1 }

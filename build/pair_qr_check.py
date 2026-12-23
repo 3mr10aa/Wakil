@@ -12,6 +12,13 @@ from __future__ import annotations
 
 import sys
 import tempfile
+
+# كونسول ويندوز بيبقى cp1252 وبيمنع طباعة العربي — نفس اللي التطبيق بيعمله.
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:                                  # noqa: BLE001
+        pass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]

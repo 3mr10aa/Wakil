@@ -6,6 +6,13 @@
 import sys
 from pathlib import Path
 
+# كونسول ويندوز بيبقى cp1252 وبيمنع طباعة العربي — نفس اللي التطبيق بيعمله.
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:                                  # noqa: BLE001
+        pass
+
 import numpy as np
 import qrcode
 import zxingcpp
