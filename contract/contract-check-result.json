@@ -1,0 +1,166 @@
+{
+  "passed": 7,
+  "checked": 7,
+  "results": [
+    {
+      "name": "typed_missing_line",
+      "status": 400,
+      "diffs": [],
+      "body": {
+        "error": "الموافقة دي محتاجة تكتب السطر بنفسك قبل ما تتنفذ.",
+        "confirm": "typed",
+        "confirm_text": "أوافق على التنفيذ"
+      }
+    },
+    {
+      "name": "typed_wrong_line",
+      "status": 400,
+      "diffs": [],
+      "body": {
+        "error": "الموافقة دي محتاجة تكتب السطر بنفسك قبل ما تتنفذ.",
+        "confirm": "typed",
+        "confirm_text": "أوافق على التنفيذ"
+      }
+    },
+    {
+      "name": "typed_correct_line",
+      "status": 200,
+      "diffs": [],
+      "body": {
+        "reply": "اتنفذت بعد موافقتك: اتنقل c3.txt إلى x3.txt (sha256=2d711642b726b044…، تم التحقق بعد النقل)",
+        "trace": [
+          {
+            "tool": "move_file",
+            "args": {
+              "source": "c3.txt",
+              "destination": "x3.txt"
+            },
+            "result": "اتنقل c3.txt إلى x3.txt (sha256=2d711642b726b044…، تم التحقق بعد النقل)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tap_without_line",
+      "status": 200,
+      "diffs": [],
+      "body": {
+        "reply": "اتنفذت بعد موافقتك: اتكتب tap2.md (1 حرف، sha256=cb92a8b00c6956fd…)",
+        "trace": [
+          {
+            "tool": "write_file",
+            "args": {
+              "path": "tap2.md",
+              "content": "ن"
+            },
+            "result": "اتكتب tap2.md (1 حرف، sha256=cb92a8b00c6956fd…)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "none_without_line",
+      "status": 200,
+      "diffs": [],
+      "body": {
+        "reply": "اتنفذت بعد موافقتك: c1.txt (1 بايت)\nc2.txt (1 بايت)\nsorted3 (مجلد)\ntap.md (4 بايت)\ntap2.md (2 بايت)\nx3.txt (1 بايت)",
+        "trace": [
+          {
+            "tool": "list_files",
+            "args": {
+              "path": "."
+            },
+            "result": "c1.txt (1 بايت)\nc2.txt (1 بايت)\nsorted3 (مجلد)\ntap.md (4 بايت)\ntap2.md (2 بايت)\nx3.txt (1 بايت)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing_id",
+      "status": 404,
+      "diffs": [],
+      "body": {
+        "error": "الموافقة غير موجودة أو انتهت"
+      }
+    },
+    {
+      "name": "approvals_item_shape",
+      "status": 200,
+      "diffs": [],
+      "body": {
+        "pending": [
+          {
+            "id": 1,
+            "idem_key": "contract:typed_missing_line:1798023777328",
+            "tool": "move_file",
+            "args": "{\"source\": \"a.txt\", \"destination\": \"sorted/a.txt\"}",
+            "status": "pending",
+            "created_at": 1798023777.32882,
+            "decided_at": null,
+            "args_exact": "{\"source\": \"a.txt\", \"destination\": \"sorted/a.txt\"}",
+            "effect": "لو وافقت: «a.txt» هيتنقل لـ«sorted/a.txt»، ومش هيفضل في مكانه.",
+            "confirm": "typed",
+            "confirm_text": "أوافق على التنفيذ",
+            "risk": "high"
+          },
+          {
+            "id": 2,
+            "idem_key": "contract:typed_wrong_line:1798023777330",
+            "tool": "move_file",
+            "args": "{\"source\": \"a.txt\", \"destination\": \"sorted2/a.txt\"}",
+            "status": "pending",
+            "created_at": 1798023777.3311687,
+            "decided_at": null,
+            "args_exact": "{\"source\": \"a.txt\", \"destination\": \"sorted2/a.txt\"}",
+            "effect": "لو وافقت: «a.txt» هيتنقل لـ«sorted2/a.txt»، ومش هيفضل في مكانه.",
+            "confirm": "typed",
+            "confirm_text": "أوافق على التنفيذ",
+            "risk": "high"
+          },
+          {
+            "id": 6,
+            "idem_key": "contract:shape:1",
+            "tool": "move_file",
+            "args": "{\"source\": \"b.txt\", \"destination\": \"b2.txt\"}",
+            "status": "pending",
+            "created_at": 1798023777.3425317,
+            "decided_at": null,
+            "args_exact": "{\"source\": \"b.txt\", \"destination\": \"b2.txt\"}",
+            "effect": "لو وافقت: «b.txt» هيتنقل لـ«b2.txt»، ومش هيفضل في مكانه.",
+            "confirm": "typed",
+            "confirm_text": "أوافق على التنفيذ",
+            "risk": "high"
+          },
+          {
+            "id": 7,
+            "idem_key": "check:typed_missing_line:1798023777.344019",
+            "tool": "move_file",
+            "args": "{\"source\": \"c1.txt\", \"destination\": \"x1.txt\"}",
+            "status": "pending",
+            "created_at": 1798023777.34419,
+            "decided_at": null,
+            "args_exact": "{\"source\": \"c1.txt\", \"destination\": \"x1.txt\"}",
+            "effect": "لو وافقت: «c1.txt» هيتنقل لـ«x1.txt»، ومش هيفضل في مكانه.",
+            "confirm": "typed",
+            "confirm_text": "أوافق على التنفيذ",
+            "risk": "high"
+          },
+          {
+            "id": 8,
+            "idem_key": "check:typed_wrong_line:1798023777.3443897",
+            "tool": "move_file",
+            "args": "{\"source\": \"c2.txt\", \"destination\": \"x2.txt\"}",
+            "status": "pending",
+            "created_at": 1798023777.3445406,
+            "decided_at": null,
+            "args_exact": "{\"source\": \"c2.txt\", \"destination\": \"x2.txt\"}",
+            "effect": "لو وافقت: «c2.txt» هيتنقل لـ«x2.txt»، ومش هيفضل في مكانه.",
+            "confirm": "typed",
+            "confirm_text": "أوافق على التنفيذ",
+            "risk": "high"
+          }
+        ]
+      }
+    }
+  ]
+}

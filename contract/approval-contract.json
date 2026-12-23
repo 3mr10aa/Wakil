@@ -1,0 +1,238 @@
+{
+  "_meta": {
+    "recorded_from": "live server run of contract/record_contract.py",
+    "server_version": "0.0.3",
+    "recorded_at": "2026-12-23T13:02:57",
+    "confirm_line": "أوافق على التنفيذ",
+    "comparison": {
+      "status": "exact",
+      "body_keys": "exact set",
+      "confirm/confirm_text": "exact value",
+      "error": "presence only (wording is free)",
+      "ids": "server-specific: pass --approvals or --id-map"
+    }
+  },
+  "cases": [
+    {
+      "name": "typed_missing_line",
+      "note": "typed + فعل HIGH والسطر ناقص ⇒ ٤٠٠ والطلب يفضل pending",
+      "request": {
+        "method": "POST",
+        "path": "/api/approve",
+        "body": {
+          "id": 1
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": "الموافقة دي محتاجة تكتب السطر بنفسك قبل ما تتنفذ.",
+          "confirm": "typed",
+          "confirm_text": "أوافق على التنفيذ"
+        }
+      },
+      "needs_approval": true
+    },
+    {
+      "name": "typed_wrong_line",
+      "note": "typed والسطر غلط ⇒ ٤٠٠",
+      "request": {
+        "method": "POST",
+        "path": "/api/approve",
+        "body": {
+          "confirm_text": "تمام يا باشا",
+          "id": 2
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": "الموافقة دي محتاجة تكتب السطر بنفسك قبل ما تتنفذ.",
+          "confirm": "typed",
+          "confirm_text": "أوافق على التنفيذ"
+        }
+      },
+      "needs_approval": true
+    },
+    {
+      "name": "typed_correct_line",
+      "note": "typed والسطر صح ⇒ ٢٠٠ والفعل يتنفذ مرة واحدة",
+      "request": {
+        "method": "POST",
+        "path": "/api/approve",
+        "body": {
+          "confirm_text": "أوافق على التنفيذ",
+          "id": 3
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "reply": "اتنفذت بعد موافقتك: اتنقل a.txt إلى sorted3/a.txt (sha256=fc3eb31bfbac7fa3…، تم التحقق بعد النقل)",
+          "trace": [
+            {
+              "tool": "move_file",
+              "args": {
+                "source": "a.txt",
+                "destination": "sorted3/a.txt"
+              },
+              "result": "اتنقل a.txt إلى sorted3/a.txt (sha256=fc3eb31bfbac7fa3…، تم التحقق بعد النقل)"
+            }
+          ]
+        }
+      },
+      "needs_approval": true,
+      "assertions": {
+        "executed_rows": 1,
+        "file_moved": true,
+        "source_gone": true
+      }
+    },
+    {
+      "name": "tap_without_line",
+      "note": "tap (متوسط) بلا سطر ⇒ ٢٠٠",
+      "request": {
+        "method": "POST",
+        "path": "/api/approve",
+        "body": {
+          "id": 4
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "reply": "اتنفذت بعد موافقتك: اتكتب tap.md (2 حرف، sha256=e01176c2a05916f0…)",
+          "trace": [
+            {
+              "tool": "write_file",
+              "args": {
+                "path": "tap.md",
+                "content": "نص"
+              },
+              "result": "اتكتب tap.md (2 حرف، sha256=e01176c2a05916f0…)"
+            }
+          ]
+        }
+      },
+      "needs_approval": true
+    },
+    {
+      "name": "none_without_line",
+      "note": "none (منخفض) بلا سطر ⇒ ٢٠٠",
+      "request": {
+        "method": "POST",
+        "path": "/api/approve",
+        "body": {
+          "id": 5
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "reply": "اتنفذت بعد موافقتك: sorted3 (مجلد)\ntap.md (4 بايت)",
+          "trace": [
+            {
+              "tool": "list_files",
+              "args": {
+                "path": "."
+              },
+              "result": "sorted3 (مجلد)\ntap.md (4 بايت)"
+            }
+          ]
+        }
+      },
+      "needs_approval": true
+    },
+    {
+      "name": "missing_id",
+      "note": "id مش موجود ⇒ ٤٠٤",
+      "request": {
+        "method": "POST",
+        "path": "/api/approve",
+        "body": {
+          "id": 999999
+        }
+      },
+      "response": {
+        "status": 404,
+        "body": {
+          "error": "الموافقة غير موجودة أو انتهت"
+        }
+      },
+      "needs_approval": false
+    },
+    {
+      "name": "approvals_item_shape",
+      "note": "الشكل الحقيقي لعنصر الموافقة القائم",
+      "request": {
+        "method": "GET",
+        "path": "/api/approvals",
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "pending": [
+            {
+              "id": 1,
+              "idem_key": "contract:typed_missing_line:1798023777328",
+              "tool": "move_file",
+              "args": "{\"source\": \"a.txt\", \"destination\": \"sorted/a.txt\"}",
+              "status": "pending",
+              "created_at": 1798023777.32882,
+              "decided_at": null,
+              "args_exact": "{\"source\": \"a.txt\", \"destination\": \"sorted/a.txt\"}",
+              "effect": "لو وافقت: «a.txt» هيتنقل لـ«sorted/a.txt»، ومش هيفضل في مكانه.",
+              "confirm": "typed",
+              "confirm_text": "أوافق على التنفيذ",
+              "risk": "high"
+            },
+            {
+              "id": 2,
+              "idem_key": "contract:typed_wrong_line:1798023777330",
+              "tool": "move_file",
+              "args": "{\"source\": \"a.txt\", \"destination\": \"sorted2/a.txt\"}",
+              "status": "pending",
+              "created_at": 1798023777.3311687,
+              "decided_at": null,
+              "args_exact": "{\"source\": \"a.txt\", \"destination\": \"sorted2/a.txt\"}",
+              "effect": "لو وافقت: «a.txt» هيتنقل لـ«sorted2/a.txt»، ومش هيفضل في مكانه.",
+              "confirm": "typed",
+              "confirm_text": "أوافق على التنفيذ",
+              "risk": "high"
+            },
+            {
+              "id": 6,
+              "idem_key": "contract:shape:1",
+              "tool": "move_file",
+              "args": "{\"source\": \"b.txt\", \"destination\": \"b2.txt\"}",
+              "status": "pending",
+              "created_at": 1798023777.3425317,
+              "decided_at": null,
+              "args_exact": "{\"source\": \"b.txt\", \"destination\": \"b2.txt\"}",
+              "effect": "لو وافقت: «b.txt» هيتنقل لـ«b2.txt»، ومش هيفضل في مكانه.",
+              "confirm": "typed",
+              "confirm_text": "أوافق على التنفيذ",
+              "risk": "high"
+            }
+          ]
+        }
+      },
+      "expect_item_keys": [
+        "args",
+        "args_exact",
+        "confirm",
+        "confirm_text",
+        "created_at",
+        "decided_at",
+        "effect",
+        "id",
+        "idem_key",
+        "risk",
+        "status",
+        "tool"
+      ],
+      "needs_approval": false
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wakili"
+version = "0.0.4"
+description = "وكيل عمرو الشخصي — عربي، محلي أولاً، موافقات وسجل أفعال وذاكرة هجينة"
+requires-python = ">=3.11"
+license = { text = "Proprietary - see project license" }
+dependencies = []
+
+[project.optional-dependencies]
+pdf = ["pypdf>=4.0"]
+docs = ["pypdf>=4.0", "pillow>=10.0"]
+browser = ["playwright>=1.44"]
+desktop = ["pywebview>=5.0"]
+test = ["pytest>=8.0"]
+
+[project.scripts]
+wakili = "agent.main:main"
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+include = ["agent*"]

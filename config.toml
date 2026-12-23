@@ -1,0 +1,113 @@
+# إعدادات وكيل عمرو الشخصي — v0.4 (كامل: صوت/رؤية/كمبيوتر/مستندات/بحث/MCP)
+# المفاتيح لا تُكتب هنا أبداً؛ تُقرأ من متغيرات البيئة (شوف .env.example)
+
+[agent]
+data_dir = "data"
+workspace_dirs = ["workspace"]
+host = "127.0.0.1"
+port = 8765
+max_steps = 8
+language = "ar"
+shell_allowlist = ["echo", "dir", "ls", "pwd", "whoami", "date", "git"]
+# للموبايل على الشبكة المحلية أو Tailscale غيّر host إلى "0.0.0.0" —
+# الأجهزة البعيدة لازم تقترن بكود قبل أي استخدام، والواجهة بتشتغل بجلسة
+# كوكي قصيرة العمر (الموبايل الأندرويد بتوكن جهاز). الأدوار: owner/trusted/
+# readonly — الاقتران العادي trusted، والـowner من معالج أول تشغيل/CLI بس.
+browser_headless = false
+briefing_hour = 8
+# تحذير تطوير فقط: true يعني أي عملية على نفس الجهاز تدخل كمالك من غير
+# اقتران. سيبها false في الاستخدام الحقيقي؛ المالك المحلي بيقترن عادي.
+allow_localhost = false
+# تعديل البرنامج لكوده هو: مقفول افتراضيًا. لما يتفتح، أي تعديل في agent/*.py
+# بيمشي على نسخة معزولة، بيتصرّف ويتقيّم ويتفحص، وبعدين يترقّى ذرّيًا مع رجوع
+# تلقائي — وكل ده بموافقة صريحة. ملفات الموافقة والأمان والإعدادات والاختبارات
+# مستثناة حتى والمفتاح مفتوح.
+selfdev_code_edit = false
+# أسماء DNS المسموحة في ترويسة Host (مثال: اسم Tailscale MagicDNS أو اسم
+# الـreverse proxy). أسماء loopback وعناوين IP الحرفية مسموحة دائماً؛ أي
+# اسم DNS تاني بيترفض حمايةً من DNS rebinding.
+allowed_hosts = []
+# TLS مباشر اختياري: مسارات شهادة ومفتاح PEM — عندها السيرفر HTTPS وكوكي
+# الجلسة بياخد Secure. البديل: reverse proxy أو Tailscale ينهي TLS قدّام
+# السيرفر؛ ساعتها فعّل tls_proxy بس لو الـproxy بيمسح ترويسات X-Forwarded-*
+# اللي جاية من العميل. من غير TLS، ربط host غير loopback بيترفض إلا لو
+# فعّلت insecure_lan صراحةً (HTTP مكشوف على الشبكة — على مسؤوليتك).
+# tls_cert_file = "data/tls/cert.pem"
+# tls_key_file = "data/tls/key.pem"
+tls_proxy = false
+insecure_lan = false
+# عمر جلسة الويب بالساعات، وحد معدل طلبات API لكل عنوان في الدقيقة،
+# ومهلة الاتصال بالثواني.
+session_ttl_hours = 12
+rate_limit_per_minute = 240
+connection_timeout_seconds = 30
+# Python execution has the full permissions of the Windows user; disabled by default.
+allow_code_execution = false
+# عزل تنفيذ الكود: none = عملية فرعية مقيدة (ليست sandbox) | docker = حاوية بلا شبكة (الأقوى، يحتاج Docker)
+code_sandbox = "none"
+docker_image = "python:3.12-slim"
+context_budget_tokens = 12000
+# Enable only when you intentionally need the agent to access LAN/private URLs.
+allow_private_network_access = false
+max_request_bytes = 4194304
+# أوضاع السياسة v1.0.3: default | plan (تخطيط بلا تنفيذ مغيّر) |
+# accept_edits (تعديل ملفات بلا موافقة؛ الحساس لسه بموافقة)
+policy_mode = "default"
+policy_allow = []
+policy_deny = []
+
+content_grade = "no_train"
+skills_dir = "skills"
+# المزود الافتراضي: Ollama محلي، من غير حساب ولا مفتاح
+# خيارات التنزيل من الإعدادات/المعالج (جهاز عمرو i7 جيل ثامن + P2000 4GB + 8GB رام):
+# qwen3:4b (~2.5GB) المتوازن الافتراضي | richardyoung/qwen2.5-7b-instruct-abliterated
+# (~4.7GB) المفتوح الثقيل للمهام الصعبة | qwen2.5:3b (~1.9GB) الخفيف السريع
+# + nomic-embed-text للذاكرة. الراوتر يبدّل بين المثبّت منها.
+[[providers]]
+name = "ollama"
+kind = "ollama"
+base_url = "http://localhost:11434/v1"
+model = "huihui_ai/qwen2.5-abliterate:7b"
+num_ctx = 16384
+
+# مزودون احتياطيون اختياريون — فعّلهم بإزالة التعليق
+# OVH مجهول: حدّه طلبين في الدقيقة، تجربة لا أساس
+# [[providers]]
+# name = "ovh-anonymous"
+# base_url = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
+# model = "Meta-Llama-3_3-70B-Instruct"
+#
+# أي مزود متوافق مع OpenAI بمفتاح من البيئة
+# [[providers]]
+# name = "cloud"
+# base_url = "https://api.example.com/v1"
+# model = "model-name"
+# api_key_env = "CLOUD_API_KEY"
+
+# توجيه حسب المهمة: chat / vision / code
+[routes]
+chat = "ollama"
+vision = "ollama"
+code = "ollama"
+
+# piper_path = "C:/piper/piper.exe"
+# piper_model = "C:/piper/ar.onnx"
+
+# v0.5: ذاكرة دلالية محلية (اسحب الموديل: ollama pull nomic-embed-text)
+embedding_model = "nomic-embed-text"
+# embedding_base_url = "http://localhost:11434"
+# telegram_enabled = false
+
+# مزودون أصليون اختياريون — المفاتيح من البيئة فقط:
+# [[providers]]
+# name = "anthropic"
+# kind = "anthropic"
+# base_url = "https://api.anthropic.com"
+# model = "claude-sonnet-4-5"
+# api_key_env = "ANTHROPIC_API_KEY"
+#
+# [[providers]]
+# name = "ollama-native"
+# kind = "ollama"
+# base_url = "http://localhost:11434"
+# model = "qwen3:4b"

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>وكيل — اختار مكان التثبيت</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:#0f1220; color:#eef;
+         font-family:"Segoe UI",Tahoma,system-ui,sans-serif; display:flex;
+         align-items:center; justify-content:center; padding:28px; }
+  main { width:min(760px,100%); }
+  h1 { font-size:28px; margin:0 0 6px; }
+  .sub { color:#a9b3cc; font-size:16px; margin:0 0 22px; }
+  .cards { display:grid; gap:14px; }
+  .card { display:flex; align-items:center; gap:18px; width:100%; text-align:right;
+          background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.16);
+          border-radius:18px; padding:20px 22px; color:#eef; cursor:pointer;
+          font:inherit; transition:border-color .15s, background .15s, transform .08s; }
+  .card:hover { border-color:#5b8cff; background:rgba(91,140,255,.12); }
+  .card:active { transform:scale(.995); }
+  .card:focus-visible { outline:3px solid #5b8cff; outline-offset:2px; }
+  .letter { width:64px; height:64px; flex:0 0 64px; border-radius:16px;
+            background:#1b2240; border:1px solid #33406b; display:flex;
+            align-items:center; justify-content:center; font-size:26px;
+            font-weight:700; direction:ltr; }
+  .meta { flex:1; }
+  .name { font-size:19px; font-weight:700; margin:0 0 4px; }
+  .free { color:#a9b3cc; font-size:15px; margin:0; }
+  .path { color:#8d99b8; font-size:13px; direction:ltr; text-align:right;
+          margin:6px 0 0; font-family:Consolas,monospace; }
+  .tag { font-size:12px; color:#0f1220; background:#8fe3a1; border-radius:999px;
+         padding:3px 10px; font-weight:700; }
+  .foot { margin:20px 0 0; color:#8d99b8; font-size:14px; line-height:1.7; }
+  .warn { margin:16px 0 0; padding:12px 14px; border-radius:12px;
+          background:rgba(255,196,92,.1); border:1px solid rgba(255,196,92,.35);
+          color:#ffd08a; font-size:14px; }
+  .nothing { color:#f2a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>وكيل — فين نثبّته؟</h1>
+  <p class="sub">مفيش حاجة اتكتبت على الجهاز لسه. اختار القرص، وكل حاجة بعد كده
+    تتبع اختيارك: البرنامج، والبيانات، والموديلات، واللوجات.</p>
+  <div class="cards" id="cards">
+    <!--DRIVES-->
+  </div>
+  <p class="foot">المساحة الحرة اللي تحت بتاعة القرص كله. وكيل بياخد حوالي
+    <span dir="ltr">120 MB</span> للبرنامج والمحرك، والموديل اللي عندك بيتقرأ من
+    مكانه من غير تنزيل تاني.</p>
+  <p class="warn" id="warn" hidden></p>
+</main>
+<script>
+async function pick(button){
+  document.querySelectorAll(".card").forEach(b=>b.disabled=true);
+  button.querySelector(".free").textContent = "بنجهّز المكان…";
+  const body = {};
+  if(button.dataset.drive) body.drive = button.dataset.drive;
+  if(button.dataset.move) body.move = button.dataset.move === "1";
+  try{
+    const r = await fetch("/choose", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(body)});
+    if(!r.ok) throw new Error("failed");
+    document.body.innerHTML = '<main><h1>تمام</h1><p class="sub">النافذة دي هتقفل لوحدها والتثبيت بيكمل. أول ما يخلص، البرنامج هيفتح.</p></main>';
+  }catch(e){
+    document.querySelectorAll(".card").forEach(b=>b.disabled=false);
+    const w=document.getElementById("warn");
+    w.hidden=false; w.textContent="الاختيار ما وصلش للتثبيت. جرّب تاني، أو اقفل الصفحة وشغّل الملف من جديد.";
+  }
+}
+document.querySelectorAll(".card").forEach(b=>{
+  b.addEventListener("click", ()=>pick(b));
+});
+</script>
+</body>
+</html>

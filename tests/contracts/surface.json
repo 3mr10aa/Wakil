@@ -1,0 +1,442 @@
+{
+ "approval": {
+  "add_reminder": "conditional",
+  "add_task": "conditional",
+  "agent_define": "always",
+  "agent_list": "none",
+  "audit_export": "always",
+  "backup_agent": "always",
+  "backup_encrypted": "always",
+  "browser_click": "always",
+  "browser_click_index": "always",
+  "browser_extract": "none",
+  "browser_open": "none",
+  "browser_screenshot": "none",
+  "browser_snapshot": "none",
+  "browser_submit": "always",
+  "browser_type": "always",
+  "calculator": "none",
+  "calendar_add": "always",
+  "calendar_delete": "always",
+  "calendar_upcoming": "none",
+  "cancel_job": "always",
+  "clipboard_get": "none",
+  "clipboard_set": "always",
+  "complete_task": "conditional",
+  "computer_open_app": "always",
+  "computer_screenshot": "none",
+  "computer_windows": "none",
+  "convert_document": "conditional",
+  "data_profile": "none",
+  "deep_research": "none",
+  "delete_file": "always",
+  "doc_read": "none",
+  "doc_write": "conditional",
+  "download_file": "conditional",
+  "due_reminders": "none",
+  "email_read": "none",
+  "email_search": "none",
+  "eval_run": "conditional",
+  "forget_fact": "always",
+  "glob_files": "none",
+  "grep_files": "none",
+  "health_check": "none",
+  "http_request": "always",
+  "list_drafts": "none",
+  "list_files": "none",
+  "list_jobs": "none",
+  "list_skills": "none",
+  "list_tasks": "none",
+  "mcp_call": "always",
+  "mcp_list": "none",
+  "mcp_list_tools": "always",
+  "mcp_register": "always",
+  "memory_contradictions": "none",
+  "memory_provenance": "none",
+  "memory_reindex": "always",
+  "mission_run": "always",
+  "mission_status": "none",
+  "move_file": "always",
+  "organize_files": "always",
+  "organize_plan": "none",
+  "prepare_booking": "conditional",
+  "prepare_files": "conditional",
+  "prepare_order": "conditional",
+  "provider_stats": "none",
+  "read_document": "none",
+  "read_file": "none",
+  "recall": "none",
+  "remember": "conditional",
+  "resolve_contradiction": "always",
+  "restore_agent": "always",
+  "restore_encrypted": "always",
+  "restore_fact": "always",
+  "restricted_python": "always",
+  "run_python": "always",
+  "sandbox_run": "always",
+  "schedule_job": "always",
+  "search_files": "none",
+  "selfdev_apply": "always",
+  "selfdev_history": "none",
+  "selfdev_propose": "none",
+  "selfdev_undo": "always",
+  "send_email": "always",
+  "shell": "conditional",
+  "speak": "none",
+  "subagent_run": "always",
+  "system_info": "none",
+  "telegram_status": "none",
+  "vision_describe": "none",
+  "web_fetch": "none",
+  "web_search": "none",
+  "write_file": "conditional"
+ },
+ "routes": [
+  "/api/approvals",
+  "/api/approvals/grouped",
+  "/api/approve",
+  "/api/approve/batch",
+  "/api/arena",
+  "/api/attachments",
+  "/api/briefing",
+  "/api/chat",
+  "/api/chat/import",
+  "/api/chat/stream",
+  "/api/conversations",
+  "/api/conversations/delete",
+  "/api/devices",
+  "/api/devices/role",
+  "/api/doctor",
+  "/api/due",
+  "/api/frames",
+  "/api/frames/append",
+  "/api/goal",
+  "/api/goal/resume",
+  "/api/goals",
+  "/api/handover",
+  "/api/health",
+  "/api/jobs",
+  "/api/login",
+  "/api/logout",
+  "/api/memory",
+  "/api/memory/archive",
+  "/api/memory/capacity",
+  "/api/mission",
+  "/api/mission/cancel",
+  "/api/mission/plan",
+  "/api/mission/resume",
+  "/api/mission/run",
+  "/api/missions",
+  "/api/notifications",
+  "/api/notifications/ack",
+  "/api/pair",
+  "/api/providers",
+  "/api/push-sub",
+  "/api/revoke",
+  "/api/routes/attempts",
+  "/api/selfcheck",
+  "/api/selfdev",
+  "/api/selfheal",
+  "/api/selfheal/fix",
+  "/api/session",
+  "/api/settings/engine",
+  "/api/settings/engine-pack",
+  "/api/settings/keys",
+  "/api/settings/lan",
+  "/api/settings/models",
+  "/api/settings/models-dir",
+  "/api/settings/models/move-into-app",
+  "/api/settings/models/primary",
+  "/api/settings/models/probe",
+  "/api/settings/models/pull",
+  "/api/settings/models/scan",
+  "/api/settings/pairing-code",
+  "/api/settings/remote",
+  "/api/settings/tool-exec",
+  "/api/status",
+  "/api/tasks",
+  "/api/tools",
+  "/api/trace",
+  "/api/update"
+ ],
+ "tools": {
+  "add_reminder": [
+   "minutes_from_now",
+   "text"
+  ],
+  "add_task": [
+   "text"
+  ],
+  "agent_define": [
+   "desc",
+   "instructions",
+   "name",
+   "tools"
+  ],
+  "agent_list": [],
+  "audit_export": [],
+  "backup_agent": [],
+  "backup_encrypted": [],
+  "browser_click": [
+   "selector"
+  ],
+  "browser_click_index": [
+   "index"
+  ],
+  "browser_extract": [
+   "selector"
+  ],
+  "browser_open": [
+   "url"
+  ],
+  "browser_screenshot": [],
+  "browser_snapshot": [],
+  "browser_submit": [
+   "selector"
+  ],
+  "browser_type": [
+   "selector",
+   "text"
+  ],
+  "calculator": [
+   "expression"
+  ],
+  "calendar_add": [
+   "duration_minutes",
+   "location",
+   "starts_at",
+   "title"
+  ],
+  "calendar_delete": [
+   "event_id"
+  ],
+  "calendar_upcoming": [
+   "days"
+  ],
+  "cancel_job": [
+   "job_id"
+  ],
+  "clipboard_get": [],
+  "clipboard_set": [
+   "text"
+  ],
+  "complete_task": [
+   "task_id"
+  ],
+  "computer_open_app": [
+   "name"
+  ],
+  "computer_screenshot": [],
+  "computer_windows": [],
+  "convert_document": [
+   "output",
+   "source",
+   "target"
+  ],
+  "data_profile": [
+   "path"
+  ],
+  "deep_research": [
+   "query"
+  ],
+  "delete_file": [
+   "path"
+  ],
+  "doc_read": [
+   "path"
+  ],
+  "doc_write": [
+   "content",
+   "path"
+  ],
+  "download_file": [
+   "expect_bytes",
+   "expect_sha256",
+   "max_mb",
+   "path",
+   "url"
+  ],
+  "due_reminders": [],
+  "email_read": [
+   "message_id"
+  ],
+  "email_search": [
+   "query"
+  ],
+  "eval_run": [],
+  "forget_fact": [
+   "fact_id"
+  ],
+  "glob_files": [
+   "path",
+   "pattern"
+  ],
+  "grep_files": [
+   "ignore_case",
+   "path",
+   "pattern"
+  ],
+  "health_check": [],
+  "http_request": [
+   "body",
+   "headers_json",
+   "method",
+   "url"
+  ],
+  "list_drafts": [],
+  "list_files": [
+   "path"
+  ],
+  "list_jobs": [],
+  "list_skills": [],
+  "list_tasks": [],
+  "mcp_call": [
+   "method",
+   "name",
+   "params_json"
+  ],
+  "mcp_list": [],
+  "mcp_list_tools": [
+   "name"
+  ],
+  "mcp_register": [
+   "command",
+   "name"
+  ],
+  "memory_contradictions": [],
+  "memory_provenance": [
+   "fact_id"
+  ],
+  "memory_reindex": [
+   "batch_size"
+  ],
+  "mission_run": [
+   "goal"
+  ],
+  "mission_status": [
+   "mission_id"
+  ],
+  "move_file": [
+   "destination",
+   "source"
+  ],
+  "organize_files": [
+   "path"
+  ],
+  "organize_plan": [
+   "path"
+  ],
+  "prepare_booking": [
+   "details",
+   "title",
+   "total"
+  ],
+  "prepare_files": [
+   "inputs",
+   "mode",
+   "output"
+  ],
+  "prepare_order": [
+   "details",
+   "title",
+   "total"
+  ],
+  "provider_stats": [],
+  "read_document": [
+   "path"
+  ],
+  "read_file": [
+   "path"
+  ],
+  "recall": [
+   "query"
+  ],
+  "remember": [
+   "source",
+   "text"
+  ],
+  "resolve_contradiction": [
+   "contradiction_id",
+   "keep_fact_id"
+  ],
+  "restore_agent": [
+   "path"
+  ],
+  "restore_encrypted": [
+   "path"
+  ],
+  "restore_fact": [
+   "fact_id"
+  ],
+  "restricted_python": [
+   "code"
+  ],
+  "run_python": [
+   "code"
+  ],
+  "sandbox_run": [
+   "code"
+  ],
+  "schedule_job": [
+   "cron",
+   "name",
+   "prompt"
+  ],
+  "search_files": [
+   "path",
+   "query"
+  ],
+  "selfdev_apply": [
+   "change_id"
+  ],
+  "selfdev_history": [
+   "limit"
+  ],
+  "selfdev_propose": [
+   "body",
+   "command",
+   "key",
+   "kind",
+   "name",
+   "provider",
+   "value"
+  ],
+  "selfdev_undo": [
+   "change_id"
+  ],
+  "send_email": [
+   "body",
+   "subject",
+   "to"
+  ],
+  "shell": [
+   "command"
+  ],
+  "speak": [
+   "text"
+  ],
+  "subagent_run": [
+   "profile",
+   "task"
+  ],
+  "system_info": [],
+  "telegram_status": [],
+  "vision_describe": [
+   "path",
+   "prompt"
+  ],
+  "web_fetch": [
+   "url"
+  ],
+  "web_search": [
+   "engines",
+   "limit",
+   "query"
+  ],
+  "write_file": [
+   "content",
+   "path"
+  ]
+ },
+ "version": "0.0.1"
+}
