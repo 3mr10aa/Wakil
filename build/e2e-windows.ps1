@@ -157,6 +157,18 @@ Write-Host ("step4_warm_reply: " + $warm.reply)
 Write-Host ("step4_warm_seconds: " + $warm.seconds)
 Write-Host ("step4_warm_provider: " + $warm.raw.provider)
 
+# سجل المحرك: بيقول أي درجة توزيع فشلت وليه — من غير تخمين.
+Get-ChildItem -LiteralPath (Join-Path $Dist 'logs') -Filter 'engine-*.log' -ErrorAction SilentlyContinue |
+    Select-Object -First 1 | ForEach-Object {
+        Write-Host '--- engine log (last 40 lines) ---'
+        Get-Content -LiteralPath $_.FullName -Tail 40
+    }
+$appLogPath = Join-Path $Dist 'logs\app.log'
+if (Test-Path -LiteralPath $appLogPath) {
+    Write-Host '--- app.log (last 20 lines) ---'
+    Get-Content -LiteralPath $appLogPath -Tail 20
+}
+
 $engineAlive = $false
 try {
     $kids = @(Get-CimInstance Win32_Process -Filter "Name = 'llama-server.exe'")
